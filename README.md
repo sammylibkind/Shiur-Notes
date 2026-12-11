@@ -12,6 +12,15 @@ A notebook for a Gemara shiur. Every shiur day is organized around the exact pas
 - **Move between days** with previous/next arrows.
 - **Accounts** with email and password through Supabase, restricted to `ALLOWED_EMAILS`.
 
+## What works (Stage 2)
+
+- **Add sources from packet photos.** Choose one or many photos at once. Each becomes a source (or tick "pages of one source" for a Tosafos that runs onto the next page). Set the type (ראשון / אחרון / גמרא / אחר), sefer and dibbur hamaschil, and optionally its first connection.
+- **Originals are kept untouched.** The browser uploads the full-resolution original straight to private storage, plus a lighter copy for quick reading on a phone. Tap a photo to open the original full screen and zoom.
+- **A page for each source**: its photos, editable details (type, sefer, ד״ה, daf, free-text reference such as סימן/ס״ק), auto-saving notes, and its connections. Move to the previous or next source of the day.
+- **Explicit, labeled connections**: "<source> explains / discusses / asks a question on / answers / disagrees with / agrees with / quotes / is related to <passage or source>", with an optional note. Nothing is inferred.
+- **Sugya map** on each day: every passage with the sources that connect to it, and the sources that respond to those, as a tree.
+- Sources are grouped Rishonim / Acharonim / Parallel Gemaras / Other and can be reordered.
+
 ## Stack and why
 
 | Piece | Choice | Reason |
@@ -19,7 +28,7 @@ A notebook for a Gemara shiur. Every shiur day is organized around the exact pas
 | App | Next.js 15 (App Router) + TypeScript + Tailwind | Runs on phone, tablet and desktop from one codebase; server actions keep the code small |
 | Database | Postgres on Supabase, via Drizzle ORM | Real relational data (passages → sources → connections); migrations in `drizzle/` |
 | Auth | Supabase Auth | Ready for classmates' accounts later |
-| Files (Stage 2) | Supabase Storage | Packet photos |
+| Files | Supabase Storage (private bucket `source-images`) | Packet photos; each user can only reach their own folder |
 | Hosting | Vercel | Deploys automatically from GitHub |
 
 Every user-owned row has a `user_id`, and every query filters on it, so adding classmates later doesn't change the schema. Row Level Security is switched on for all tables (migration `0001`), which blocks Supabase's public REST API from reading them. The app itself talks to the database only from the server.
@@ -58,6 +67,5 @@ The Supabase *secret / service_role* key is **not** needed and should not be add
 
 ## Roadmap
 
-- **Stage 2, Sources**: upload packet photos; source type, author/sefer, daf, dibbur hamaschil; per-source notes; reorder; explicit, labeled connections (e.g. "Tosafos asks on Rashi") to passages and to other sources.
 - **Stage 3, Search**: across notes, sources and Hebrew/Aramaic phrases, with nikud-insensitive matching.
 - **Stage 4**: OCR, AI tools (never presented as verified, with the original image always available), comparison view, review tools, shared shiur groups.

@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { AppHeader } from "@/components/app-header";
 import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { Section } from "@/components/section";
+import { AddSources } from "@/components/sources/add-sources";
+import { SourcesList } from "@/components/sources/sources-section";
+import { SugyaMap } from "@/components/sources/sugya-map";
 import { requireUser } from "@/lib/auth";
 import { getNeighbors, getShiur } from "@/lib/data";
 import { formatDate } from "@/lib/format";
@@ -75,6 +78,42 @@ export default async function ShiurPage({ params }: { params: Promise<{ id: stri
             initialText={text}
             initialError={textError}
             passages={shiur.passages}
+            connectionCounts={Object.fromEntries(
+              shiur.passages.map((p) => [p.id, shiur.connections.filter((c) => c.toPassageId === p.id).length]),
+            )}
+          />
+        </Section>
+
+        <Section
+          id="sources"
+          title="Sources"
+          hint={shiur.sources.length ? `${shiur.sources.length}` : undefined}
+          actions={
+            <AddSources
+              key="add-sources"
+              shiurId={shiur.id}
+              passages={shiur.passages}
+              sources={shiur.sources}
+              knownSefarim={[...new Set(shiur.sources.map((s) => s.sefer).filter(Boolean))]}
+            />
+          }
+        >
+          <SourcesList
+            shiurId={shiur.id}
+            sources={shiur.sources}
+            passages={shiur.passages}
+            connections={shiur.connections}
+            day={{ masechta: shiur.masechta, daf: shiur.daf, amud: shiur.amud }}
+          />
+        </Section>
+
+        <Section id="map" title="Sugya map" hint={shiur.connections.length ? `${shiur.connections.length} connections` : undefined}>
+          <SugyaMap
+            shiurId={shiur.id}
+            passages={shiur.passages}
+            sources={shiur.sources}
+            connections={shiur.connections}
+            day={{ masechta: shiur.masechta, daf: shiur.daf, amud: shiur.amud }}
           />
         </Section>
 

@@ -25,6 +25,7 @@ export function GemaraWorkspace({
   initialText,
   initialError,
   passages,
+  connectionCounts = {},
 }: {
   shiurId: string;
   masechta: string;
@@ -32,6 +33,7 @@ export function GemaraWorkspace({
   initialText: AmudText | null;
   initialError: string | null;
   passages: GemaraPassage[];
+  connectionCounts?: Record<string, number>;
 }) {
   const router = useRouter();
   const m = getMasechta(masechta)!;
@@ -177,6 +179,7 @@ export function GemaraWorkspace({
         masechtaHe={m.he}
         onLocate={locate}
         focusId={focusId}
+        connectionCounts={connectionCounts}
         onChanged={() => router.refresh()}
       />
 
@@ -411,6 +414,7 @@ function PassageList({
   masechtaHe,
   onLocate,
   focusId,
+  connectionCounts,
   onChanged,
 }: {
   passages: GemaraPassage[];
@@ -419,6 +423,7 @@ function PassageList({
   masechtaHe: string;
   onLocate: (p: GemaraPassage) => void;
   focusId: string | null;
+  connectionCounts: Record<string, number>;
   onChanged: () => void;
 }) {
   if (passages.length === 0)
@@ -436,6 +441,7 @@ function PassageList({
           p={p}
           masechtaHe={masechtaHe}
           focused={focusId === p.id}
+          connected={connectionCounts[p.id] ?? 0}
           stale={
             p.daf === loc.daf &&
             p.amud === loc.amud &&
@@ -456,6 +462,7 @@ function PassageCard({
   p,
   masechtaHe,
   focused,
+  connected,
   stale,
   onLocate,
   onChanged,
@@ -463,6 +470,7 @@ function PassageCard({
   p: GemaraPassage;
   masechtaHe: string;
   focused: boolean;
+  connected: number;
   stale: boolean;
   onLocate: () => void;
   onChanged: () => void;
@@ -485,7 +493,12 @@ function PassageCard({
         <span className="font-hebrew text-sm text-ink/70" dir="rtl">
           {masechtaHe} {dafLabelHe(p.daf, p.amud)}
         </span>
-        <span className="text-faint">{p.sefariaRef}</span>
+        <span className="hidden text-faint sm:inline">{p.sefariaRef}</span>
+        {connected > 0 && (
+          <span className="rounded bg-paper px-1.5 py-0.5 text-[11px]">
+            {connected} source{connected === 1 ? "" : "s"}
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-0.5">
           <IconBtn label="Show in text" onClick={onLocate}>
             <Locate />
@@ -527,7 +540,14 @@ function PassageCard({
       )}
       {confirmDelete && (
         <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-sm">
-          <span>Delete this passage?</span>
+          <span>
+            Delete this passage?
+            {connected > 0 && (
+              <span className="block text-danger">
+                {connected} source connection{connected === 1 ? "" : "s"} to it will be removed too.
+              </span>
+            )}
+          </span>
           <button
             className="btn-ghost !border-danger !py-1 !text-danger"
             disabled={pending}

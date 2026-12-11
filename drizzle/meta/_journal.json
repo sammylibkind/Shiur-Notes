@@ -15,6 +15,20 @@
       "when": 1797015787806,
       "tag": "0001_enable_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797018933141,
+      "tag": "0002_sources",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797018943141,
+      "tag": "0003_storage_and_rls",
+      "breakpoints": true
     }
   ]
 }

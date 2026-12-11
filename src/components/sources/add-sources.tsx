@@ -1,0 +1,340 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { createSources, prepareUploads, type NewSource } from "@/app/source-actions";
+import { Plus } from "@/components/icons";
+import type { GemaraPassage, Relation, Source, SourceType } from "@/lib/db/schema";
+import { RELATION_LABELS, RELATION_ORDER, SEFER_SUGGESTIONS, TYPE_ORDER } from "@/lib/sources-shared";
+import { makeDisplayCopy, uploadPhoto, type DisplayCopy } from "@/lib/upload-client";
+import { passageTitle, sourceTitle } from "./names";
+
+type Draft = {
+  key: string;
+  file: File;
+  copy: DisplayCopy | null;
+  type: SourceType | "";
+  sefer: string;
+  dh: string;
+  target: string; // "" | "p:<id>" | "s:<id>"
+  relation: Relation;
+  status: "ready" | "uploading" | "done" | "error";
+};
+
+/** Choose photos from the packet; each becomes a source (or several pages of one source). */
+export function AddSources({
+  shiurId,
+  passages,
+  sources,
+  knownSefarim,
+}: {
+  shiurId: string;
+  passages: GemaraPassage[];
+  sources: Source[];
+  knownSefarim: string[];
+}) {
+  const router = useRouter();
+  const input = useRef<HTMLInputElement>(null);
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [combine, setCombine] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const primary = passages.find((p) => p.isPrimary) ?? passages[0];
+  const defaultTarget = primary ? `p:${primary.id}` : "";
+
+  const onPick = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const list = Array.from(files).slice(0, 40);
+    const fresh: Draft[] = list.map((file, i) => ({
+      key: `${Date.now()}-${i}`,
+      file,
+      copy: null,
+      type: "",
+      sefer: "",
+      dh: "",
+      target: defaultTarget,
+      relation: "discusses",
+      status: "ready",
+    }));
+    setError(null);
+    setCombine(false);
+    setDrafts(fresh);
+    for (const d of fresh) {
+      const copy = await makeDisplayCopy(d.file);
+      setDrafts((cur) => cur.map((x) => (x.key === d.key ? { ...x, copy } : x)));
+    }
+    if (input.current) input.current.value = "";
+  };
+
+  const close = () => {
+    drafts.forEach((d) => d.copy && URL.revokeObjectURL(d.copy.previewUrl));
+    setDrafts([]);
+    setError(null);
+  };
+
+  const update = (key: string, patch: Partial<Draft>) =>
+    setDrafts((cur) => cur.map((d) => (d.key === key ? { ...d, ...patch } : d)));
+
+  const editable = combine ? drafts.slice(0, 1) : drafts;
+  const ready = drafts.length > 0 && drafts.every((d) => d.copy) && editable.every((d) => d.type);
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const prep = await prepareUploads(
+        shiurId,
+        drafts.map((d) => ({ type: d.file.type })),
+      );
+      if (!prep.ok) throw new Error(prep.error);
+      const uploaded = await Promise.all(
+        drafts.map(async (d, i) => {
+          update(d.key, { status: "uploading" });
+          try {
+            const img = await uploadPhoto(prep.images[i], d.file, d.copy!);
+            update(d.key, { status: "done" });
+            return img;
+          } catch (e) {
+            update(d.key, { status: "error" });
+            throw e;
+          }
+        }),
+      );
+      const toItem = (d: Draft, images: typeof uploaded): NewSource => ({
+        type: d.type as SourceType,
+        sefer: d.sefer,
+        dibburHamaschil: d.dh,
+        images,
+        connect: d.target
+          ? {
+              toPassageId: d.target.startsWith("p:") ? d.target.slice(2) : undefined,
+              toSourceId: d.target.startsWith("s:") ? d.target.slice(2) : undefined,
+              relation: d.relation,
+            }
+          : null,
+      });
+      const items = combine ? [toItem(drafts[0], uploaded)] : drafts.map((d, i) => toItem(d, [uploaded[i]]));
+      const res = await createSources(shiurId, items);
+      if (!res.ok) throw new Error(res.error);
+      close();
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!drafts.length) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [drafts.length]);
+
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => onPick(e.target.files)}
+        aria-label="Choose photos"
+      />
+      <button type="button" className="btn-ghost !py-1.5" onClick={() => input.current?.click()}>
+        <Plus /> Add sources
+      </button>
+
+      {drafts.length > 0 && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="Add sources">
+          <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-xl bg-paper shadow-xl sm:rounded-xl">
+            <div className="flex items-center justify-between border-b border-line px-5 py-4">
+              <h3 className="font-serif text-xl">
+                {drafts.length === 1 ? "Add a source" : `Add ${combine ? "1 source" : `${drafts.length} sources`}`}
+              </h3>
+              <button className="btn-text" onClick={close} disabled={busy}>
+                Cancel
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+              {drafts.length > 1 && (
+                <label className="flex items-start gap-2.5 rounded-md border border-line bg-surface px-3 py-2.5 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={combine}
+                    onChange={(e) => setCombine(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-[var(--color-ink)]"
+                  />
+                  <span>
+                    These photos are pages of <b>one</b> source
+                    <span className="block text-muted">e.g. a Tosafos that continues onto the next page</span>
+                  </span>
+                </label>
+              )}
+
+              {combine && (
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {drafts.map((d) => (
+                    <Thumb key={d.key} d={d} small />
+                  ))}
+                </div>
+              )}
+
+              {editable.map((d, idx) => (
+                <div key={d.key} className="card flex flex-col gap-4 p-4 sm:flex-row">
+                  {!combine && <Thumb d={d} />}
+                  <div className="min-w-0 flex-1 space-y-3">
+                    <div>
+                      <span className="label">Type</span>
+                      <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-md border border-line bg-surface p-0.5">
+                        {TYPE_ORDER.map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => update(d.key, { type: t })}
+                            aria-pressed={d.type === t}
+                            className={`rounded px-1 py-1.5 text-[13px] transition-colors ${d.type === t ? "bg-ink text-paper" : "text-muted hover:text-ink"}`}
+                          >
+                            <span className="font-hebrew block text-[15px] leading-tight">
+                              {t === "rishon" ? "ראשון" : t === "acharon" ? "אחרון" : t === "gemara" ? "גמרא" : "אחר"}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="label">Sefer / author</span>
+                        <input
+                          dir="auto"
+                          list={`sefarim-${idx}`}
+                          value={d.sefer}
+                          onChange={(e) => update(d.key, { sefer: e.target.value })}
+                          placeholder={d.type === "acharon" ? "קצות החושן" : "תוספות"}
+                          className="field mt-1 font-hebrew !text-base"
+                          maxLength={200}
+                        />
+                        <datalist id={`sefarim-${idx}`}>
+                          {[...new Set([...knownSefarim, ...(d.type ? SEFER_SUGGESTIONS[d.type] : [])])].map((s) => (
+                            <option key={s} value={s} />
+                          ))}
+                        </datalist>
+                      </label>
+                      <label className="block">
+                        <span className="label">Dibbur hamaschil</span>
+                        <input
+                          dir="auto"
+                          value={d.dh}
+                          onChange={(e) => update(d.key, { dh: e.target.value })}
+                          placeholder="optional"
+                          className="field mt-1 font-hebrew !text-base"
+                          maxLength={300}
+                        />
+                      </label>
+                    </div>
+                    <div>
+                      <span className="label">Connection</span>
+                      <div className="mt-1 grid grid-cols-1 gap-2 sm:grid-cols-[auto_1fr]">
+                        <select
+                          value={d.target ? d.relation : ""}
+                          onChange={(e) =>
+                            e.target.value
+                              ? update(d.key, { relation: e.target.value as Relation, target: d.target || defaultTarget || "" })
+                              : update(d.key, { target: "" })
+                          }
+                          className="field !py-2 text-sm"
+                          aria-label="How it connects"
+                        >
+                          <option value="">No connection yet</option>
+                          {RELATION_ORDER.map((r) => (
+                            <option key={r} value={r}>
+                              {RELATION_LABELS[r].en} · {RELATION_LABELS[r].he}
+                            </option>
+                          ))}
+                        </select>
+                        {d.target !== "" && (
+                          <select
+                            value={d.target}
+                            onChange={(e) => update(d.key, { target: e.target.value })}
+                            className="field !py-2 text-sm"
+                            aria-label="Connects to"
+                          >
+                            {passages.length > 0 && (
+                              <optgroup label="Gemara">
+                                {passages.map((p) => (
+                                  <option key={p.id} value={`p:${p.id}`}>
+                                    {passageTitle(p)}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                            {sources.length > 0 && (
+                              <optgroup label="Sources">
+                                {sources.map((s) => (
+                                  <option key={s.id} value={`s:${s.id}`}>
+                                    {sourceTitle(s)}
+                                    {s.dibburHamaschil ? ` — ${s.dibburHamaschil}` : ""}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                          </select>
+                        )}
+                      </div>
+                      {passages.length === 0 && sources.length === 0 && (
+                        <p className="mt-1 text-xs text-faint">Save a Gemara passage first to connect sources to it.</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="border-t border-line px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              {error && <p className="mb-2 text-sm text-danger">{error}</p>}
+              {!ready && !busy && (
+                <p className="mb-2 text-xs text-muted">
+                  {drafts.some((d) => !d.copy) ? "Preparing photos…" : "Choose a type for each source."}
+                </p>
+              )}
+              <div className="flex justify-end">
+                <button className="btn-primary" onClick={submit} disabled={!ready || busy}>
+                  {busy ? "Uploading…" : combine || drafts.length === 1 ? "Add source" : `Add ${drafts.length} sources`}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Thumb({ d, small = false }: { d: Draft; small?: boolean }) {
+  const size = small ? "h-24 w-20" : "h-40 w-full sm:h-44 sm:w-32";
+  return (
+    <div className={`relative shrink-0 overflow-hidden rounded-md border border-line bg-surface ${size}`}>
+      {d.copy ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={d.copy.previewUrl} alt="" className="h-full w-full object-cover object-top" />
+      ) : (
+        <div className="flex h-full items-center justify-center text-xs text-faint">…</div>
+      )}
+      {d.status !== "ready" && (
+        <span
+          className={`absolute bottom-1 left-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+            d.status === "error" ? "bg-danger text-white" : d.status === "done" ? "bg-ink text-paper" : "bg-paper text-ink"
+          }`}
+        >
+          {d.status === "uploading" ? "Uploading" : d.status === "done" ? "Uploaded" : "Failed"}
+        </span>
+      )}
+    </div>
+  );
+}

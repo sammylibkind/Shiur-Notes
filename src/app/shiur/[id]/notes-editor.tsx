@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { saveShiurNotes } from "@/app/actions";
+import { saveSourceNotes } from "@/app/source-actions";
 
 type Status = "idle" | "dirty" | "saving" | "saved" | "error";
 
@@ -10,7 +11,17 @@ type Status = "idle" | "dirty" | "saving" | "saved" | "error";
  * focus, and when the tab is hidden. Each line's direction follows its own
  * first strong character, so Hebrew and English lines both align correctly.
  */
-export function NotesEditor({ id, initial }: { id: string; initial: string }) {
+export function NotesEditor({
+  id,
+  initial,
+  kind = "shiur",
+  placeholder,
+}: {
+  id: string;
+  initial: string;
+  kind?: "shiur" | "source";
+  placeholder?: string;
+}) {
   const [value, setValue] = useState(initial);
   const [status, setStatus] = useState<Status>("idle");
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -27,7 +38,7 @@ export function NotesEditor({ id, initial }: { id: string; initial: string }) {
     const toSave = latest.current;
     if (toSave === lastSaved.current) return;
     setStatus("saving");
-    const p = saveShiurNotes(id, toSave)
+    const p = (kind === "source" ? saveSourceNotes : saveShiurNotes)(id, toSave)
       .then((res) => {
         if (!res.ok) throw new Error();
         lastSaved.current = toSave;
@@ -38,7 +49,7 @@ export function NotesEditor({ id, initial }: { id: string; initial: string }) {
     inflight.current = p;
     await p;
     inflight.current = null;
-  }, [id]);
+  }, [id, kind]);
 
   useEffect(() => {
     const onHide = () => document.visibilityState === "hidden" && flush();
@@ -77,7 +88,7 @@ export function NotesEditor({ id, initial }: { id: string; initial: string }) {
           timer.current = setTimeout(flush, 700);
         }}
         onBlur={flush}
-        placeholder={"Main ideas, the Maggid Shiur's questions, explanations, takeaways…\nכתוב בעברית או באנגלית"}
+        placeholder={placeholder ?? "Main ideas, the Maggid Shiur's questions, explanations, takeaways…\nכתוב בעברית או באנגלית"}
         className="notes card w-full resize-none px-4 py-3 text-[15px] leading-7 outline-none placeholder:text-faint focus:border-line-strong"
       />
       <p className="mt-2 h-4 text-xs text-faint" aria-live="polite">

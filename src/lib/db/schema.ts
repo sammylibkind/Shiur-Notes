@@ -9,7 +9,9 @@ import {
   jsonb,
   primaryKey,
   index,
+  check,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 /**
  * Every user-owned table carries `user_id` (the Supabase auth user id).
@@ -107,3 +109,101 @@ export const sefariaTexts = pgTable(
 export type Shiur = typeof shiurim.$inferSelect;
 export type GemaraPassage = typeof gemaraPassages.$inferSelect;
 export type Sugya = typeof sugyos.$inferSelect;
+
+/* ───────────────────────── Stage 2: sources ───────────────────────── */
+
+export const SOURCE_TYPES = ["rishon", "acharon", "gemara", "other"] as const;
+export type SourceType = (typeof SOURCE_TYPES)[number];
+
+/** A Rishon, Acharon, parallel Gemara or other source from the packet, attached to a shiur day. */
+export const sources = pgTable(
+  "sources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull(),
+    shiurId: uuid("shiur_id")
+      .notNull()
+      .references(() => shiurim.id, { onDelete: "cascade" }),
+    type: text("type").$type<SourceType>().notNull(),
+    sefer: text("sefer").notNull().default(""), // author / sefer, e.g. תוספות, קצות החושן
+    dibburHamaschil: text("dibbur_hamaschil").notNull().default(""),
+    masechta: text("masechta"), // where the source sits, when it is on a daf
+    daf: integer("daf"),
+    amud: text("amud"),
+    reference: text("reference").notNull().default(""), // free text, e.g. "סימן שמ ס״ק א"
+    notes: text("notes").notNull().default(""),
+    position: integer("position").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [index("sources_shiur_idx").on(t.shiurId), index("sources_user_idx").on(t.userId)],
+);
+
+/**
+ * Photos of a source. The original upload is always kept unchanged; a smaller
+ * display copy is made in the browser so pages load quickly on a phone.
+ */
+export const sourceImages = pgTable(
+  "source_images",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id").notNull(),
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => sources.id, { onDelete: "cascade" }),
+    originalPath: text("original_path").notNull(),
+    displayPath: text("display_path").notNull(),
+    originalType: text("original_type").notNull().default("image/jpeg"),
+    width: integer("width"),
+    height: integer("height"),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("source_images_source_idx").on(t.sourceId)],
+);
+
+export const RELATIONS = [
+  "explains",
+  "asks_on",
+  "answers",
+  "disagrees_with",
+  "agrees_with",
+  "discusses",
+  "quotes",
+  "related",
+] as const;
+export type Relation = (typeof RELATIONS)[number];
+
+/**
+ * An explicit, directional relationship entered by the user:
+ * "<source> <relation> <passage or source>". Nothing is inferred.
+ */
+export const connections = pgTable(
+  "connections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull(),
+    shiurId: uuid("shiur_id")
+      .notNull()
+      .references(() => shiurim.id, { onDelete: "cascade" }),
+    fromSourceId: uuid("from_source_id")
+      .notNull()
+      .references(() => sources.id, { onDelete: "cascade" }),
+    toPassageId: uuid("to_passage_id").references(() => gemaraPassages.id, { onDelete: "cascade" }),
+    toSourceId: uuid("to_source_id").references(() => sources.id, { onDelete: "cascade" }),
+    relation: text("relation").$type<Relation>().notNull(),
+    note: text("note").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("connections_shiur_idx").on(t.shiurId),
+    index("connections_from_idx").on(t.fromSourceId),
+    check(
+      "connections_one_target",
+      sql`(${t.toPassageId} is not null)::int + (${t.toSourceId} is not null)::int = 1`,
+    ),
+  ],
+);
+
+export type Source = typeof sources.$inferSelect;
+export type SourceImage = typeof sourceImages.$inferSelect;
+export type Connection = typeof connections.$inferSelect;
