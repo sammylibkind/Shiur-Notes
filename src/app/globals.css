@@ -1,26 +1,109 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-paper: #faf8f3;
+  --color-surface: #ffffff;
+  --color-line: #e6e0d4;
+  --color-line-strong: #d4ccbc;
+  --color-ink: #1f1b16;
+  --color-muted: #70685c;
+  --color-faint: #a49b8d;
+  --color-accent: #6b2d1f;
+  --color-accent-soft: #f3e9e4;
+  --color-mark: #f5e4b0;
+  --color-mark-strong: #e9c86e;
+  --color-select: #dfe7f1;
+  --color-danger: #a0362a;
+
+  --font-sans: "Inter Variable", "Noto Sans Hebrew Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-hebrew: "Frank Ruhl Libre", "Noto Sans Hebrew Variable", "Times New Roman", serif;
+  --font-serif: "Frank Ruhl Libre", Georgia, serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+}
+
+.font-hebrew {
+  font-family: var(--font-hebrew);
+}
+
+@layer components {
+  .label {
+    @apply text-xs font-medium uppercase tracking-[0.08em] text-muted;
+  }
+  .field {
+    @apply w-full rounded-md border border-line bg-surface px-3 py-2.5 text-[15px] text-ink outline-none transition-colors placeholder:text-faint focus:border-ink/40;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-ink px-4 py-2.5 text-sm font-medium text-paper transition-opacity hover:opacity-90 disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink transition-colors hover:border-line-strong disabled:opacity-40;
+  }
+  .btn-text {
+    @apply inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-ink disabled:opacity-40;
+  }
+  .card {
+    @apply rounded-lg border border-line bg-surface;
+  }
+}
+
+/* Gemara text */
+.gemara {
+  font-family: var(--font-hebrew);
+  font-size: 1.32rem;
+  line-height: 2.05;
+  text-align: justify;
+}
+.gemara .w {
+  border-radius: 2px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.gemara .w.marked {
+  background: var(--color-mark);
+}
+.gemara .w.gap {
+  cursor: default;
+  border-radius: 0;
+}
+.gemara .w.marked.primary {
+  background: var(--color-mark);
+  box-shadow: inset 0 -2px 0 var(--color-mark-strong);
+}
+.gemara .w.focus {
+  background: var(--color-mark-strong);
+}
+.gemara .w.selecting {
+  background: var(--color-select);
+}
+.gemara .w.anchor {
+  outline: 1.5px solid var(--color-ink);
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  .gemara .w:hover:not(.marked):not(.selecting) {
+    background: #efebe2;
+  }
+}
+.gemara .seg-num {
+  font-family: var(--font-sans);
+  font-size: 0.62rem;
+  color: var(--color-faint);
+  vertical-align: super;
+  margin-inline: 0.25em;
+  user-select: none;
+}
+
+textarea.notes {
+  font-family: var(--font-sans);
+  unicode-bidi: plaintext;
 }
