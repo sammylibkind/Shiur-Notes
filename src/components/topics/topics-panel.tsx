@@ -28,6 +28,7 @@ type Day = { masechta: string; daf: number; amud: string };
 
 /** Ask the Gemara reader (above) to show a passage. */
 export function locatePassage(id: string) {
+  window.dispatchEvent(new CustomEvent("section:open", { detail: "gemara" }));
   window.dispatchEvent(new CustomEvent("shiur:locate", { detail: id }));
 }
 
@@ -223,9 +224,9 @@ function TopicCard({
       {open && (
         <div className="space-y-6 border-t border-line bg-paper/40 px-3 py-4 sm:px-5">
           <div>
-            <h3 className="label mb-2">Gemara, Rashi &amp; Tosafos</h3>
+            <h3 className="label mb-2">Highlighted text</h3>
             {myPassages.length ? (
-              <ol className="space-y-2.5">
+              <ol className="space-y-4">
                 {myPassages.map((p) => (
                   <PassageCard
                     key={p.id}
@@ -237,7 +238,7 @@ function TopicCard({
               </ol>
             ) : (
               <p className="text-sm text-faint">
-                No passages yet. Mark them in the text above and choose this topic when saving.
+                Nothing highlighted yet. Highlight words in the Gemara, Rashi or Tosafos above and choose this topic when saving.
               </p>
             )}
           </div>
@@ -470,11 +471,13 @@ function SourceItem({
   );
 }
 
-/* ───────────────────────── Passage card ───────────────────────── */
+/* ───────────────────────── Highlighted text ───────────────────────── */
 
+/** Just the highlighted words, in full, with a small menu for everything else. */
 function PassageCard({ p, topics, connected }: { p: GemaraPassage; topics: DaySugya[]; connected: number }) {
   const router = useRouter();
   const [label, setLabel] = useState(p.label);
+  const [menu, setMenu] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pending, start] = useTransition();
   useEffect(() => setLabel(p.label), [p.label]);
@@ -486,81 +489,109 @@ function PassageCard({ p, topics, connected }: { p: GemaraPassage; topics: DaySu
     });
 
   return (
-    <li className={`card relative px-4 py-3 ${p.isPrimary ? "border-l-[3px] border-l-mark-strong" : ""}`}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        {p.isPrimary && <span className="font-medium uppercase tracking-[0.08em] text-ink">Main passage</span>}
-        <span className={isComm ? "font-hebrew text-sm text-ink" : p.isPrimary ? "hidden" : "uppercase tracking-[0.08em]"}>
-          {passageKindLabel(p)}
+    <li className="group">
+      <div className="flex items-center gap-2 text-xs text-muted">
+        <span className={isComm ? "font-hebrew text-sm text-ink" : "font-hebrew text-sm"} dir="rtl">
+          {isComm ? passageKindLabel(p) : "גמרא"} · {dafLabelHe(p.daf, p.amud)}
         </span>
-        <span className="font-hebrew text-sm text-ink/70">{dafLabelHe(p.daf, p.amud)}</span>
-        {connected > 0 && (
-          <span className="rounded bg-paper px-1.5 py-0.5 text-[11px]">
-            {connected} source{connected === 1 ? "" : "s"}
+        {p.label && (
+          <span className="font-medium text-ink" dir="auto">
+            {p.label}
           </span>
         )}
-        <div className="ml-auto flex items-center gap-0.5">
-          <IconBtn label="Show in text" onClick={() => locatePassage(p.id)}>
+        {p.isPrimary && <Star filled className="h-3.5 w-3.5 text-mark-strong" />}
+        {connected > 0 && (
+          <span className="text-faint">
+            · {connected} source{connected === 1 ? "" : "s"}
+          </span>
+        )}
+        <span className="ml-auto flex items-center">
+          <IconBtn label="Show in the Gemara" onClick={() => locatePassage(p.id)}>
             <Locate />
           </IconBtn>
-          {!p.isPrimary && (
-            <IconBtn label="Make main passage" disabled={pending} onClick={() => run(() => updatePassage(p.id, { isPrimary: true }))}>
-              <Star />
-            </IconBtn>
-          )}
-          <IconBtn label="Delete passage" onClick={() => setConfirmDelete(true)}>
-            <Trash />
-          </IconBtn>
-        </div>
-      </div>
-      <input
-        aria-label="Passage label"
-        dir="auto"
-        value={label}
-        placeholder="Add a label…"
-        onChange={(e) => setLabel(e.target.value)}
-        onBlur={() => label !== p.label && run(() => updatePassage(p.id, { label }))}
-        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-        className="mt-0.5 w-full bg-transparent text-[15px] font-medium outline-none placeholder:font-normal placeholder:text-faint"
-        maxLength={200}
-      />
-      <button type="button" onClick={() => locatePassage(p.id)} className="mt-0.5 block w-full text-right">
-        <p className={`line-clamp-3 leading-relaxed text-ink/85 ${isComm ? "comm" : "font-hebrew text-lg"}`} dir="rtl">
-          {p.textSnapshot}
-        </p>
-      </button>
-      {topics.length > 1 && (
-        <label className="mt-2 flex items-center gap-2 text-xs text-muted">
-          Topic
-          <select
-            value={p.sugyaId ?? ""}
-            onChange={(e) => run(() => updatePassage(p.id, { sugyaId: e.target.value || null }))}
-            className="rounded border border-line bg-surface px-1.5 py-0.5 text-ink"
+          <button
+            type="button"
+            onClick={() => setMenu((m) => !m)}
+            aria-expanded={menu}
+            aria-label="More options"
+            title="More options"
+            className="rounded px-1.5 py-0.5 text-base leading-none text-faint hover:bg-paper hover:text-ink"
           >
-            {topics.map((t) => (
-              <option key={t.sugyaId} value={t.sugyaId}>
-                {t.title}
-              </option>
-            ))}
-            <option value="">Not in a topic</option>
-          </select>
-        </label>
-      )}
-      {confirmDelete && (
-        <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-sm">
-          <span>
-            Delete this passage?
-            {connected > 0 && (
-              <span className="block text-danger">
-                {connected} source connection{connected === 1 ? "" : "s"} to it will be removed too.
-              </span>
+            ⋯
+          </button>
+        </span>
+      </div>
+      <blockquote
+        dir="rtl"
+        onClick={() => locatePassage(p.id)}
+        className={`mt-1 cursor-pointer border-r-[3px] pr-3 text-ink ${
+          p.isPrimary ? "border-mark-strong" : "border-mark"
+        } ${isComm ? "comm !text-[1.05rem]" : "font-hebrew text-[1.22rem] leading-[1.9]"}`}
+      >
+        <span className="bg-mark/45 box-decoration-clone px-0.5">{p.textSnapshot}</span>
+      </blockquote>
+
+      {menu && (
+        <div className="mt-2 space-y-2 rounded-md border border-line bg-surface p-3 text-sm">
+          <label className="flex items-center gap-2">
+            <span className="w-14 shrink-0 text-xs text-muted">Label</span>
+            <input
+              aria-label="Passage label"
+              dir="auto"
+              value={label}
+              placeholder="e.g. הקושיא"
+              onChange={(e) => setLabel(e.target.value)}
+              onBlur={() => label !== p.label && run(() => updatePassage(p.id, { label }))}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              className="field !py-1.5"
+              maxLength={200}
+            />
+          </label>
+          {topics.length > 1 && (
+            <label className="flex items-center gap-2">
+              <span className="w-14 shrink-0 text-xs text-muted">Topic</span>
+              <select
+                value={p.sugyaId ?? ""}
+                onChange={(e) => run(() => updatePassage(p.id, { sugyaId: e.target.value || null }))}
+                className="field !py-1.5"
+              >
+                {topics.map((t) => (
+                  <option key={t.sugyaId} value={t.sugyaId}>
+                    {t.title}
+                  </option>
+                ))}
+                <option value="">Not in a topic</option>
+              </select>
+            </label>
+          )}
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            {!p.isPrimary && (
+              <button className="btn-text" disabled={pending} onClick={() => run(() => updatePassage(p.id, { isPrimary: true }))}>
+                <Star /> Make main passage of the day
+              </button>
             )}
-          </span>
-          <button className="btn-ghost !border-danger !py-1 !text-danger" disabled={pending} onClick={() => run(() => deletePassage(p.id))}>
-            Delete
-          </button>
-          <button className="btn-text" onClick={() => setConfirmDelete(false)}>
-            Cancel
-          </button>
+            <button className="btn-text hover:!text-danger" onClick={() => setConfirmDelete(true)}>
+              <Trash /> Delete highlight
+            </button>
+          </div>
+          {confirmDelete && (
+            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-2">
+              <span>
+                Delete this highlight?
+                {connected > 0 && (
+                  <span className="block text-danger">
+                    {connected} source connection{connected === 1 ? "" : "s"} to it will be removed too.
+                  </span>
+                )}
+              </span>
+              <button className="btn-ghost !border-danger !py-1 !text-danger" disabled={pending} onClick={() => run(() => deletePassage(p.id))}>
+                Delete
+              </button>
+              <button className="btn-text" onClick={() => setConfirmDelete(false)}>
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
       )}
     </li>

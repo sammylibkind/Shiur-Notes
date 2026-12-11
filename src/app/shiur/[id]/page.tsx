@@ -77,7 +77,17 @@ export default async function ShiurPage({ params }: { params: Promise<{ id: stri
           />
         </header>
 
-        <Section id="gemara" title="Gemara" hint={<span className="font-hebrew">רש״י ותוספות</span>}>
+        <Section
+          id="gemara"
+          title="Gemara"
+          hint={
+            <span className="font-hebrew">
+              {m?.he} {dafRangeHe(shiur.daf, shiur.amud, shiur.endDaf, shiur.endAmud)}
+            </span>
+          }
+          toggleText="Gemara"
+          keepMounted
+        >
           <GemaraWorkspace
             shiurId={shiur.id}
             masechta={shiur.masechta}

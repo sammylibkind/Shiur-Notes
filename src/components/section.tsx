@@ -10,6 +10,8 @@ export function Section({
   hint,
   defaultOpen = true,
   actions,
+  toggleText,
+  keepMounted = false,
   children,
 }: {
   id: string;
@@ -17,9 +19,25 @@ export function Section({
   hint?: React.ReactNode;
   defaultOpen?: boolean;
   actions?: React.ReactNode;
+  /** Show an explicit "Hide …" / "Show …" button, e.g. toggleText="Gemara". */
+  toggleText?: string;
+  /** Keep the content in the page while hidden, so it keeps its state. */
+  keepMounted?: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  // Other parts of the page can ask a section to open: window event "section:open" with its id.
+  useEffect(() => {
+    const on = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== id) return;
+      setOpen(true);
+      try {
+        localStorage.setItem(`section:${id}`, "1");
+      } catch {}
+    };
+    window.addEventListener("section:open", on);
+    return () => window.removeEventListener("section:open", on);
+  }, [id]);
   useEffect(() => {
     try {
       const v = localStorage.getItem(`section:${id}`);
@@ -48,8 +66,17 @@ export function Section({
           {hint && <span className="text-sm text-muted">{hint}</span>}
         </button>
         {open && actions}
+        {toggleText && (
+          <button type="button" onClick={toggle} className="btn-ghost shrink-0 !py-1 text-xs" aria-expanded={open}>
+            {open ? `Hide ${toggleText}` : `Show ${toggleText}`}
+          </button>
+        )}
       </div>
-      {open && <div className="pb-8">{children}</div>}
+      {keepMounted ? (
+        <div className={open ? "pb-8" : "hidden"}>{children}</div>
+      ) : (
+        open && <div className="pb-8">{children}</div>
+      )}
     </section>
   );
 }
