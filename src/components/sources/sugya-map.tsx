@@ -3,7 +3,7 @@ import type { Connection, GemaraPassage } from "@/lib/db/schema";
 import type { SourceWithImages } from "@/lib/data";
 import { dafLabelHe } from "@/lib/masechtos";
 import { RELATION_LABELS } from "@/lib/sources-shared";
-import { snippet, sourceSubtitle, sourceTitle } from "./names";
+import { passageKindLabel, snippet, sourceSubtitle, sourceTitle } from "./names";
 
 /**
  * The sugya as a tree: each Gemara passage, the sources that connect to it,
@@ -17,12 +17,14 @@ export function SugyaMap({
   sources,
   connections,
   day,
+  sugyos = [],
 }: {
   shiurId: string;
   passages: GemaraPassage[];
   sources: SourceWithImages[];
   connections: Connection[];
   day: { masechta: string; daf: number; amud: string };
+  sugyos?: { id: string; title: string }[];
 }) {
   if (connections.length === 0)
     return (
@@ -94,23 +96,40 @@ export function SugyaMap({
     );
   };
 
+  const root = (p: GemaraPassage) => (
+    <div key={p.id}>
+      <div className="rounded-md bg-mark/50 px-3 py-2">
+        <p className="text-xs text-muted">
+          {p.textKind !== "gemara" && <span className="font-hebrew text-ink">{passageKindLabel(p)} · </span>}
+          {p.label || (p.textKind === "gemara" ? (p.isPrimary ? "Main passage" : "Passage") : "")}
+          {(p.label || p.textKind === "gemara") && " · "}
+          <span className="font-hebrew">{dafLabelHe(p.daf, p.amud)}</span>
+        </p>
+        <p className={`leading-relaxed ${p.textKind === "gemara" ? "font-hebrew text-lg" : "comm"}`} dir="rtl">
+          {snippet(p.textSnapshot, 14)}
+        </p>
+      </div>
+      <Branch kind="p" id={p.id} seen={new Set()} />
+    </div>
+  );
+  const rooted = passages.filter((p) => childrenOf("p", p.id).length > 0);
+  const groups = [
+    ...sugyos.map((s) => ({ key: s.id, title: s.title as string | null, list: rooted.filter((p) => p.sugyaId === s.id) })),
+    { key: "none", title: sugyos.length ? "Not in a sugya" : null, list: rooted.filter((p) => !p.sugyaId || !sugyos.some((s) => s.id === p.sugyaId)) },
+  ].filter((g) => g.list.length);
+
   return (
     <div className="space-y-6">
-      {passages
-        .filter((p) => childrenOf("p", p.id).length > 0)
-        .map((p) => (
-          <div key={p.id}>
-            <div className="rounded-md bg-mark/50 px-3 py-2">
-              <p className="text-xs text-muted">
-                {p.label || (p.isPrimary ? "Main passage" : "Passage")} · <span className="font-hebrew">{dafLabelHe(p.daf, p.amud)}</span>
-              </p>
-              <p className="font-hebrew text-lg leading-relaxed" dir="rtl">
-                {snippet(p.textSnapshot, 14)}
-              </p>
-            </div>
-            <Branch kind="p" id={p.id} seen={new Set()} />
-          </div>
-        ))}
+      {groups.map((g) => (
+        <div key={g.key} className="space-y-4">
+          {g.title && (
+            <p className="font-hebrew border-b border-line pb-1 text-lg" dir="auto">
+              {g.title}
+            </p>
+          )}
+          {g.list.map(root)}
+        </div>
+      ))}
       {floatingRoots.map((s) => (
         <div key={s.id}>
           <div className="rounded-md border border-line bg-surface px-3 py-2">

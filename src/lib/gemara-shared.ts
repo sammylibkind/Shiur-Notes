@@ -38,3 +38,18 @@ export function snapshotOf(words: string[][], s: Pos, e: Pos): string {
   }
   return parts.join(" ");
 }
+
+export const COMMENTARIES = {
+  rashi: { sefaria: "Rashi", he: "רש״י", en: "Rashi" },
+  tosafot: { sefaria: "Tosafot", he: "תוספות", en: "Tosafos" },
+} as const;
+export type CommentaryKind = keyof typeof COMMENTARIES;
+export const COMMENTARY_VERSION = "Vilna Edition";
+
+export type CommentaryText = {
+  kind: CommentaryKind;
+  ref: string;
+  versionTitle: string;
+  license: string;
+  lines: { text: string; dh: number }[][];
+};

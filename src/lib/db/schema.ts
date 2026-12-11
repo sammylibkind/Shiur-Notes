@@ -10,6 +10,7 @@ import {
   primaryKey,
   index,
   check,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -38,6 +39,9 @@ export const sugyos = pgTable(
   (t) => [index("sugyos_user_idx").on(t.userId)],
 );
 
+export const TEXT_KINDS = ["gemara", "rashi", "tosafot"] as const;
+export type TextKind = (typeof TEXT_KINDS)[number];
+
 /** One day of shiur. The primary organizational unit. */
 export const shiurim = pgTable(
   "shiurim",
@@ -48,9 +52,10 @@ export const shiurim = pgTable(
     masechta: text("masechta").notNull(),
     daf: integer("daf").notNull(),
     amud: text("amud").notNull(), // "a" | "b"
-    topic: text("topic").notNull().default(""),
+    endDaf: integer("end_daf"), // optional: last daf covered that day (same masechta)
+    endAmud: text("end_amud"),
+    topic: text("topic").notNull().default(""), // short description of the day
     notes: text("notes").notNull().default(""), // general shiur notes
-    sugyaId: uuid("sugya_id").references(() => sugyos.id, { onDelete: "set null" }),
     ...timestamps,
   },
   (t) => [index("shiurim_user_date_idx").on(t.userId, t.date)],
@@ -74,6 +79,9 @@ export const gemaraPassages = pgTable(
     daf: integer("daf").notNull(),
     amud: text("amud").notNull(),
     versionTitle: text("version_title").notNull(),
+    sugyaId: uuid("sugya_id").references(() => sugyos.id, { onDelete: "set null" }),
+    textKind: text("text_kind").$type<TextKind>().notNull().default("gemara"), // gemara | rashi | tosafot
+    commentIndex: integer("comment_index"), // for rashi/tosafot: which comment on the line
     startSegment: integer("start_segment").notNull(), // 0-based line index on the amud
     startWord: integer("start_word").notNull(),
     endSegment: integer("end_segment").notNull(),
@@ -99,6 +107,41 @@ export const sefariaTexts = pgTable(
     versionTitle: text("version_title").notNull(),
     heRef: text("he_ref").notNull(),
     segments: jsonb("segments").$type<string[]>().notNull(),
+    license: text("license").notNull(),
+    versionSource: text("version_source").notNull().default(""),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.ref, t.versionTitle] })],
+);
+
+/** The sugyos learned on a day, in order. A sugya can continue across several days. */
+export const shiurSugyos = pgTable(
+  "shiur_sugyos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull(),
+    shiurId: uuid("shiur_id")
+      .notNull()
+      .references(() => shiurim.id, { onDelete: "cascade" }),
+    sugyaId: uuid("sugya_id")
+      .notNull()
+      .references(() => sugyos.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("shiur_sugyos_unique").on(t.shiurId, t.sugyaId), index("shiur_sugyos_sugya_idx").on(t.sugyaId)],
+);
+
+/** One Rashi or Tosafos comment; `dh` is how many leading words are the dibbur hamaschil. */
+export type CommentEntry = { text: string; dh: number };
+
+/** Cache of Rashi / Tosafos for an amud: one array of comments per Gemara line. */
+export const sefariaCommentary = pgTable(
+  "sefaria_commentary",
+  {
+    ref: text("ref").notNull(), // "Rashi on Berakhot.2a"
+    versionTitle: text("version_title").notNull(),
+    lines: jsonb("lines").$type<CommentEntry[][]>().notNull(),
     license: text("license").notNull(),
     versionSource: text("version_source").notNull().default(""),
     fetchedAt: timestamp("fetched_at", { withTimezone: true }).defaultNow().notNull(),

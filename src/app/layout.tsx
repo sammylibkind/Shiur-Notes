@@ -6,6 +6,8 @@ import "@fontsource/frank-ruhl-libre/hebrew-500.css";
 import "@fontsource/frank-ruhl-libre/hebrew-700.css";
 import "@fontsource/frank-ruhl-libre/latin-400.css";
 import "@fontsource/frank-ruhl-libre/latin-500.css";
+import "@fontsource/noto-rashi-hebrew/hebrew-400.css";
+import "@fontsource/noto-rashi-hebrew/hebrew-700.css";
 import "./globals.css";
 
 export const metadata: Metadata = {

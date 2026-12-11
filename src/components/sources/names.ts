@@ -1,6 +1,7 @@
 import type { GemaraPassage, Source } from "@/lib/db/schema";
 import { dafLabelHe, getMasechta } from "@/lib/masechtos";
 import { TYPE_LABELS } from "@/lib/sources-shared";
+import { COMMENTARIES } from "@/lib/gemara-shared";
 
 export function sourceTitle(s: Pick<Source, "sefer" | "type">): string {
   return s.sefer.trim() || TYPE_LABELS[s.type].single;
@@ -19,8 +20,21 @@ export function sourceSubtitle(
   return parts.join(" · ");
 }
 
-export function passageTitle(p: Pick<GemaraPassage, "label" | "isPrimary" | "daf" | "amud">): string {
-  const base = p.label.trim() || (p.isPrimary ? "Main passage" : "Passage");
+/** What kind of text a passage is in, e.g. "Gemara" or "תוספות". */
+export function passageKindLabel(p: Pick<GemaraPassage, "textKind">): string {
+  return p.textKind === "gemara" ? "Gemara" : COMMENTARIES[p.textKind].he;
+}
+
+export function passageTitle(
+  p: Pick<GemaraPassage, "label" | "isPrimary" | "daf" | "amud" | "textKind" | "textSnapshot">,
+): string {
+  const base =
+    p.label.trim() ||
+    (p.textKind === "gemara"
+      ? p.isPrimary
+        ? "Main passage"
+        : "Passage"
+      : `${COMMENTARIES[p.textKind].he} ${snippet(p.textSnapshot, 3)}`);
   return `${base} (${dafLabelHe(p.daf, p.amud)})`;
 }
 

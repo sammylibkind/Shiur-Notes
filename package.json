@@ -15,6 +15,7 @@
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource-variable/noto-sans-hebrew": "^5.3.1",
     "@fontsource/frank-ruhl-libre": "^5.3.1",
+    "@fontsource/noto-rashi-hebrew": "^5.3.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "drizzle-orm": "^0.45.4",

@@ -12,6 +12,13 @@ A notebook for a Gemara shiur. Every shiur day is organized around the exact pas
 - **Move between days** with previous/next arrows.
 - **Accounts** with email and password through Supabase, restricted to `ALLOWED_EMAILS`.
 
+## What works (update)
+
+- **Several sugyos per day.** Each day holds a list of sugyos, each with its own passages. Picking an earlier sugya continues it, and its page ("All days") shows everything learned in it across every day.
+- **Several dafim per day.** A day can run "through" a later daf (shown as ב.–ג:); the reader steps across amudim.
+- **Rashi and Tosafos in the reader**, from Sefaria's Vilna Edition (public domain), aligned to each Gemara line: in side columns on a computer, opening under each line on a phone, in Rashi script.
+- **Highlight inside Rashi or Tosafos** (or mark a whole comment). Those highlights are passages like any other: put them in a sugya and connect Acharonim to them.
+
 ## What works (Stage 2)
 
 - **Add sources from packet photos.** Choose one or many photos at once. Each becomes a source (or tick "pages of one source" for a Tosafos that runs onto the next page). Set the type (ראשון / אחרון / גמרא / אחר), sefer and dibbur hamaschil, and optionally its first connection.
@@ -40,7 +47,7 @@ Each passage stores the amud, the Sefaria text version, start and end positions 
 ## Text sources and licensing
 
 - Gemara text comes from the [Sefaria API](https://developers.sefaria.org/). Sefaria sets a license for each **version**, and the app records that license with the text and shows it under the reader.
-- Versions used: *William Davidson Edition – Aramaic* and *– Vocalized Aramaic* (Koren / Steinsaltz), both **CC-BY-NC**. That means free for non-commercial use with attribution. Charging for the app would require a different text source or permission.
+- Versions used: *William Davidson Edition – Aramaic* and *– Vocalized Aramaic* (Koren / Steinsaltz), both **CC-BY-NC**. Rashi and Tosafos: *Vilna Edition*, **Public Domain**. That means free for non-commercial use with attribution. Charging for the app would require a different text source or permission.
 - **Vilna page images are not included.** The 1880s printing is public domain, but a scan has no word positions, so highlights on it couldn't be linked to sources or searched. A view-only scan toggle could be added later once a reliable per-daf image source is chosen.
 
 ## Running locally

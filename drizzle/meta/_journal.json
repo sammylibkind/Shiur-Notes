@@ -29,6 +29,27 @@
       "when": 1797018943141,
       "tag": "0003_storage_and_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797019820477,
+      "tag": "0004_sugyos_and_commentary",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797019834532,
+      "tag": "0005_move_topics_into_sugyos",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797019835269,
+      "tag": "0006_drop_day_sugya",
+      "breakpoints": true
     }
   ]
 }

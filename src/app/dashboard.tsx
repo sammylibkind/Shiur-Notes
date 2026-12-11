@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown } from "@/components/icons";
 import type { ShiurListItem } from "@/lib/data";
-import { dafLabelEn, dafLabelHe, getMasechta, MASECHTOS } from "@/lib/masechtos";
+import { dafRangeEn, dafRangeHe, getMasechta, MASECHTOS } from "@/lib/masechtos";
 import { formatDate, formatMonth } from "@/lib/format";
 
 type View = "masechta" | "date";
@@ -60,12 +60,17 @@ export function Dashboard({ items }: { items: ShiurListItem[] }) {
           </div>
           <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="font-hebrew text-2xl" dir="rtl">
-              {getMasechta(latest.masechta)?.he} {dafLabelHe(latest.daf, latest.amud)}
+              {getMasechta(latest.masechta)?.he} {dafRangeHe(latest.daf, latest.amud, latest.endDaf, latest.endAmud)}
             </span>
             <span className="text-muted">
-              {latest.masechta} {dafLabelEn(latest.daf, latest.amud)}
+              {latest.masechta} {dafRangeEn(latest.daf, latest.amud, latest.endDaf, latest.endAmud)}
             </span>
           </div>
+          {latest.sugyaTitles && (
+            <p className="font-hebrew mt-1 text-lg" dir="auto">
+              {latest.sugyaTitles}
+            </p>
+          )}
           {latest.topic && (
             <p className="mt-1 text-[15px]" dir="auto">
               {latest.topic}
@@ -179,17 +184,17 @@ function Row({ item, showMasechta }: { item: ShiurListItem; showMasechta: boolea
         <span className="flex items-baseline gap-2">
           <span className="font-hebrew text-lg" dir="rtl">
             {showMasechta ? `${m?.he} ` : ""}
-            {dafLabelHe(item.daf, item.amud)}
+            {dafRangeHe(item.daf, item.amud, item.endDaf, item.endAmud)}
           </span>
-          <span className="text-xs text-faint">{dafLabelEn(item.daf, item.amud)}</span>
+          <span className="text-xs text-faint">{dafRangeEn(item.daf, item.amud, item.endDaf, item.endAmud)}</span>
         </span>
         <span className="col-start-2 min-w-0 sm:col-start-3">
-          <span className="block truncate text-[15px]" dir="auto">
-            {item.topic || <span className="text-faint">No topic</span>}
+          <span className="font-hebrew block truncate text-[17px]" dir="auto">
+            {item.sugyaTitles || item.topic || <span className="font-sans text-[15px] text-faint">No sugya yet</span>}
           </span>
-          {item.sugyaTitle && (
+          {item.sugyaTitles && item.topic && (
             <span className="block truncate text-xs text-muted" dir="auto">
-              סוגיא: {item.sugyaTitle}
+              {item.topic}
             </span>
           )}
           {item.primaryText && (

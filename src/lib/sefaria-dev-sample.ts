@@ -1,4 +1,4 @@
-import type { AmudText } from "./gemara-shared";
+import type { AmudText, CommentaryKind, CommentaryText } from "./gemara-shared";
 
 /**
  * DEVELOPMENT ONLY. Used when SEFARIA_DEV_SAMPLE=1 and Sefaria can't be
@@ -26,4 +26,19 @@ export function devSample(ref: string, versionTitle: string): AmudText {
     segments: SAMPLE,
     sample: true,
   };
+}
+
+/** DEVELOPMENT ONLY placeholder commentary so the layout can be tested offline. Not real Rashi/Tosafos text. */
+export function devCommentary(kind: CommentaryKind, ref: string): CommentaryText {
+  const c = (dh: string, rest: string) => ({ text: `${dh} - ${rest}`, dh: dh.split(" ").length });
+  const lines =
+    kind === "rashi"
+      ? [
+          [c("מאימתי", "דוגמה לפירוש ראשון על השורה"), c("משעה שהכהנים נכנסים", "דוגמה לפירוש שני על השורה")],
+          [c("עד חצות", "דוגמה לפירוש על השורה השנייה")],
+          [],
+          [c("מעשה", "דוגמה לפירוש על המעשה")],
+        ]
+      : [[c("מאימתי קורין", "דוגמה לדיבור של תוספות על השורה הראשונה ארוך יותר מעט כדי לבדוק את הפריסה")], [], [c("עד שיעלה", "דוגמה")]];
+  return { kind, ref, versionTitle: "DEV SAMPLE", license: "DEV SAMPLE", lines };
 }

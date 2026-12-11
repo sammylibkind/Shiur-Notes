@@ -7,9 +7,9 @@ import { AddSources } from "@/components/sources/add-sources";
 import { SourcesList } from "@/components/sources/sources-section";
 import { SugyaMap } from "@/components/sources/sugya-map";
 import { requireUser } from "@/lib/auth";
-import { getNeighbors, getShiur } from "@/lib/data";
+import { getNeighbors, getShiur, listSugyos } from "@/lib/data";
 import { formatDate } from "@/lib/format";
-import { dafLabelEn, dafLabelHe, getMasechta } from "@/lib/masechtos";
+import { dafRangeEn, dafRangeHe, getMasechta } from "@/lib/masechtos";
 import { DEFAULT_VERSION, getAmudText, SefariaError, type AmudText } from "@/lib/sefaria";
 import { DayDetails } from "./day-details";
 import { DeleteShiur } from "./delete-shiur";
@@ -23,7 +23,11 @@ export default async function ShiurPage({ params }: { params: Promise<{ id: stri
   const user = await requireUser();
   const shiur = await getShiur(user.id, id);
   if (!shiur) notFound();
-  const { prev, next } = await getNeighbors(user.id, shiur.date, shiur.createdAt);
+  const [{ prev, next }, allSugyos] = await Promise.all([
+    getNeighbors(user.id, shiur.date, shiur.createdAt),
+    listSugyos(user.id),
+  ]);
+  const knownSugyos = allSugyos.filter((s) => s.masechta === shiur.masechta).map((s) => s.title);
   const m = getMasechta(shiur.masechta);
 
   // Open the reader where the main passage is (or the day's amud), in the version it was saved in.
@@ -57,18 +61,27 @@ export default async function ShiurPage({ params }: { params: Promise<{ id: stri
           <p className="label">{formatDate(shiur.date)}</p>
           <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <h1 className="font-hebrew text-4xl leading-tight" dir="rtl">
-              {m?.he} {dafLabelHe(shiur.daf, shiur.amud)}
+              {m?.he} {dafRangeHe(shiur.daf, shiur.amud, shiur.endDaf, shiur.endAmud)}
             </h1>
             <span className="text-muted">
-              {shiur.masechta} {dafLabelEn(shiur.daf, shiur.amud)}
+              {shiur.masechta} {dafRangeEn(shiur.daf, shiur.amud, shiur.endDaf, shiur.endAmud)}
             </span>
           </div>
-          <DayDetails id={shiur.id} date={shiur.date} topic={shiur.topic} sugya={shiur.sugyaTitle ?? ""} />
+          <DayDetails
+            id={shiur.id}
+            date={shiur.date}
+            topic={shiur.topic}
+            masechta={shiur.masechta}
+            daf={shiur.daf}
+            amud={shiur.amud}
+            endDaf={shiur.endDaf}
+            endAmud={shiur.endAmud}
+          />
         </header>
 
         <Section
           id="gemara"
-          title="Gemara"
+          title="Sugyos & Gemara"
           hint={shiur.passages.length ? `${shiur.passages.length} passage${shiur.passages.length === 1 ? "" : "s"}` : undefined}
         >
           <GemaraWorkspace
@@ -78,6 +91,8 @@ export default async function ShiurPage({ params }: { params: Promise<{ id: stri
             initialText={text}
             initialError={textError}
             passages={shiur.passages}
+            sugyos={shiur.sugyos}
+            knownSugyos={knownSugyos}
             connectionCounts={Object.fromEntries(
               shiur.passages.map((p) => [p.id, shiur.connections.filter((c) => c.toPassageId === p.id).length]),
             )}
@@ -114,6 +129,7 @@ export default async function ShiurPage({ params }: { params: Promise<{ id: stri
             sources={shiur.sources}
             connections={shiur.connections}
             day={{ masechta: shiur.masechta, daf: shiur.daf, amud: shiur.amud }}
+            sugyos={shiur.sugyos.map((s) => ({ id: s.sugyaId, title: s.title }))}
           />
         </Section>
 

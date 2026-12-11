@@ -118,3 +118,14 @@ export function stepAmud(
   const a = pos % 2 === 0 ? "a" : "b";
   return isValidAmud(name, d, a) ? { daf: d, amud: a } : null;
 }
+
+/** "ב." or "ב.–ג:" for a day that covers several amudim. */
+export function dafRangeHe(daf: number, amud: string, endDaf?: number | null, endAmud?: string | null): string {
+  const start = dafLabelHe(daf, amud);
+  return endDaf && endAmud ? `${start}–${dafLabelHe(endDaf, endAmud)}` : start;
+}
+
+export function dafRangeEn(daf: number, amud: string, endDaf?: number | null, endAmud?: string | null): string {
+  const start = dafLabelEn(daf, amud);
+  return endDaf && endAmud ? `${start}–${dafLabelEn(endDaf, endAmud)}` : start;
+}
