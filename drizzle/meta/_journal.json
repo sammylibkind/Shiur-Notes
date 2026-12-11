@@ -50,6 +50,13 @@
       "when": 1797019835269,
       "tag": "0006_drop_day_sugya",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797021816124,
+      "tag": "0007_topic_notes_and_source_topics",
+      "breakpoints": true
     }
   ]
 }

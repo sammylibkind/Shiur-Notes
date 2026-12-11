@@ -389,3 +389,16 @@ export async function moveSugyaInDay(linkId: string, dir: -1 | 1): Promise<{ ok:
   revalidatePath(`/shiur/${link.shiurId}`);
   return { ok: true };
 }
+
+/** Notes for one topic on one day. */
+export async function saveTopicNotes(linkId: string, notes: string): Promise<{ ok: boolean; savedAt?: string }> {
+  const user = await requireUser();
+  if (!isUuid(linkId) || notes.length > 200_000) return { ok: false };
+  const db = await getDb();
+  const res = await db
+    .update(shiurSugyos)
+    .set({ notes })
+    .where(and(eq(shiurSugyos.id, linkId), eq(shiurSugyos.userId, user.id)))
+    .returning({ id: shiurSugyos.id });
+  return res.length ? { ok: true, savedAt: new Date().toISOString() } : { ok: false };
+}

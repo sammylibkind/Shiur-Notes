@@ -3,9 +3,7 @@ import { notFound } from "next/navigation";
 import { AppHeader } from "@/components/app-header";
 import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { Section } from "@/components/section";
-import { AddSources } from "@/components/sources/add-sources";
-import { SourcesList } from "@/components/sources/sources-section";
-import { SugyaMap } from "@/components/sources/sugya-map";
+import { TopicsPanel } from "@/components/topics/topics-panel";
 import { requireUser } from "@/lib/auth";
 import { getNeighbors, getShiur, listSugyos } from "@/lib/data";
 import { formatDate } from "@/lib/format";
@@ -79,11 +77,7 @@ export default async function ShiurPage({ params }: { params: Promise<{ id: stri
           />
         </header>
 
-        <Section
-          id="gemara"
-          title="Sugyos & Gemara"
-          hint={shiur.passages.length ? `${shiur.passages.length} passage${shiur.passages.length === 1 ? "" : "s"}` : undefined}
-        >
+        <Section id="gemara" title="Gemara" hint={<span className="font-hebrew">רש״י ותוספות</span>}>
           <GemaraWorkspace
             shiurId={shiur.id}
             masechta={shiur.masechta}
@@ -92,48 +86,26 @@ export default async function ShiurPage({ params }: { params: Promise<{ id: stri
             initialError={textError}
             passages={shiur.passages}
             sugyos={shiur.sugyos}
-            knownSugyos={knownSugyos}
-            connectionCounts={Object.fromEntries(
-              shiur.passages.map((p) => [p.id, shiur.connections.filter((c) => c.toPassageId === p.id).length]),
-            )}
           />
         </Section>
 
         <Section
-          id="sources"
-          title="Sources"
-          hint={shiur.sources.length ? `${shiur.sources.length}` : undefined}
-          actions={
-            <AddSources
-              key="add-sources"
-              shiurId={shiur.id}
-              passages={shiur.passages}
-              sources={shiur.sources}
-              knownSefarim={[...new Set(shiur.sources.map((s) => s.sefer).filter(Boolean))]}
-            />
-          }
+          id="topics"
+          title="Topics"
+          hint={shiur.sugyos.length ? `${shiur.sugyos.length}` : undefined}
         >
-          <SourcesList
+          <TopicsPanel
             shiurId={shiur.id}
-            sources={shiur.sources}
-            passages={shiur.passages}
-            connections={shiur.connections}
             day={{ masechta: shiur.masechta, daf: shiur.daf, amud: shiur.amud }}
-          />
-        </Section>
-
-        <Section id="map" title="Sugya map" hint={shiur.connections.length ? `${shiur.connections.length} connections` : undefined}>
-          <SugyaMap
-            shiurId={shiur.id}
+            topics={shiur.sugyos}
+            knownTopics={knownSugyos}
             passages={shiur.passages}
             sources={shiur.sources}
             connections={shiur.connections}
-            day={{ masechta: shiur.masechta, daf: shiur.daf, amud: shiur.amud }}
-            sugyos={shiur.sugyos.map((s) => ({ id: s.sugyaId, title: s.title }))}
           />
         </Section>
 
-        <Section id="notes" title="Shiur notes">
+        <Section id="notes" title="General notes">
           <NotesEditor id={shiur.id} initial={shiur.notes} />
         </Section>
 

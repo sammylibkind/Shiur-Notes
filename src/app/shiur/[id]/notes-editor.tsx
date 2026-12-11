@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { saveShiurNotes } from "@/app/actions";
+import { saveShiurNotes, saveTopicNotes } from "@/app/actions";
 import { saveSourceNotes } from "@/app/source-actions";
 
 type Status = "idle" | "dirty" | "saving" | "saved" | "error";
@@ -16,10 +16,12 @@ export function NotesEditor({
   initial,
   kind = "shiur",
   placeholder,
+  minHeight = 180,
 }: {
   id: string;
   initial: string;
-  kind?: "shiur" | "source";
+  kind?: "shiur" | "source" | "topic";
+  minHeight?: number;
   placeholder?: string;
 }) {
   const [value, setValue] = useState(initial);
@@ -38,7 +40,7 @@ export function NotesEditor({
     const toSave = latest.current;
     if (toSave === lastSaved.current) return;
     setStatus("saving");
-    const p = (kind === "source" ? saveSourceNotes : saveShiurNotes)(id, toSave)
+    const p = (kind === "source" ? saveSourceNotes : kind === "topic" ? saveTopicNotes : saveShiurNotes)(id, toSave)
       .then((res) => {
         if (!res.ok) throw new Error();
         lastSaved.current = toSave;
@@ -71,8 +73,8 @@ export function NotesEditor({
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.max(el.scrollHeight, 180)}px`;
-  }, [value]);
+    el.style.height = `${Math.max(el.scrollHeight, minHeight)}px`;
+  }, [value, minHeight]);
 
   return (
     <div>

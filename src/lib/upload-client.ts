@@ -4,7 +4,16 @@ import { createBrowserClient } from "@supabase/ssr";
 import type { PreparedImage, UploadedImage } from "@/app/source-actions";
 
 const BUCKET = "source-images";
-const DISPLAY_MAX = 1800; // px on the long edge: sharp enough to read a Rashi on a phone
+const DISPLAY_MAX = 2200; // px on the long edge: sharp enough to read small print in a packet photo
+
+export const isHeic = (f: File) => /image\/hei[cf]/i.test(f.type) || /\.hei[cf]$/i.test(f.name);
+
+/** iPhone photos are often HEIC, which most browsers can't show; convert them to JPEG for display. */
+async function decodable(file: File): Promise<Blob> {
+  if (!isHeic(file)) return file;
+  const { heicTo } = await import("heic-to");
+  return heicTo({ blob: file, type: "image/jpeg", quality: 0.92 });
+}
 
 let client: ReturnType<typeof createBrowserClient> | null = null;
 function supabase() {
@@ -17,7 +26,7 @@ export type DisplayCopy = { blob: Blob; width: number; height: number; previewUr
 /** Makes a lighter JPEG for on-screen reading. The original file is uploaded untouched alongside it. */
 export async function makeDisplayCopy(file: File): Promise<DisplayCopy> {
   try {
-    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const bmp = await createImageBitmap(await decodable(file), { imageOrientation: "from-image" });
     const scale = Math.min(1, DISPLAY_MAX / Math.max(bmp.width, bmp.height));
     const w = Math.round(bmp.width * scale);
     const h = Math.round(bmp.height * scale);
@@ -34,8 +43,7 @@ export async function makeDisplayCopy(file: File): Promise<DisplayCopy> {
     );
     return { blob, width: w, height: h, previewUrl: URL.createObjectURL(blob) };
   } catch {
-    // The browser can't decode this format (e.g. HEIC on some desktops): show the original as-is.
-    return { blob: file, width: 0, height: 0, previewUrl: URL.createObjectURL(file) };
+    throw new Error(`Couldn't read “${file.name}”. Try a JPEG or PNG photo.`);
   }
 }
 
@@ -56,7 +64,7 @@ async function put(target: PreparedImage["original"], blob: Blob, contentType: s
 
 /** Uploads the untouched original and the display copy for one photo. */
 export async function uploadPhoto(prepared: PreparedImage, file: File, copy: DisplayCopy): Promise<UploadedImage> {
-  const originalType = file.type || "application/octet-stream";
+  const originalType = file.type || (isHeic(file) ? "image/heic" : "application/octet-stream");
   await Promise.all([
     put(prepared.original, file, originalType),
     put(prepared.display, copy.blob, copy.blob.type || "image/jpeg"),
@@ -69,4 +77,9 @@ export async function uploadPhoto(prepared: PreparedImage, file: File, copy: Dis
     width: copy.width || null,
     height: copy.height || null,
   };
+}
+
+/** The file's type, filling in HEIC when the browser leaves it blank. */
+export function fileType(f: File): string {
+  return f.type || (isHeic(f) ? "image/heic" : "image/jpeg");
 }

@@ -10,7 +10,7 @@ import { RELATIONS, SOURCE_TYPES, type Relation, type SourceType } from "@/lib/d
 import { isValidAmud } from "@/lib/masechtos";
 import { createUploadTarget, ownsPath, removeFiles, type UploadTarget } from "@/lib/storage";
 
-const { shiurim, sources, sourceImages, connections, gemaraPassages } = schema;
+const { shiurim, sources, sourceImages, connections, gemaraPassages, shiurSugyos } = schema;
 
 const isUuid = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f-]{36}$/i.test(s);
 const clip = (s: unknown, n: number) => String(s ?? "").trim().slice(0, n);
@@ -35,6 +35,19 @@ async function ownSource(userId: string, sourceId: string) {
     .where(and(eq(sources.id, sourceId), eq(sources.userId, userId)))
     .limit(1);
   return row ?? null;
+}
+
+/** A topic can be assigned only if it's on that day. */
+async function topicOnDay(userId: string, shiurId: string, sugyaId: string | null | undefined) {
+  if (!sugyaId) return null;
+  if (!isUuid(sugyaId)) return undefined;
+  const db = await getDb();
+  const [link] = await db
+    .select({ id: shiurSugyos.id })
+    .from(shiurSugyos)
+    .where(and(eq(shiurSugyos.shiurId, shiurId), eq(shiurSugyos.sugyaId, sugyaId), eq(shiurSugyos.userId, userId)))
+    .limit(1);
+  return link ? sugyaId : undefined;
 }
 
 function refresh(shiurId: string, sourceId?: string) {
@@ -121,10 +134,13 @@ export type NewSource = {
 export async function createSources(
   shiurId: string,
   items: NewSource[],
+  topicId?: string | null,
 ): Promise<{ ok: boolean; error?: string; ids?: string[] }> {
   const user = await requireUser();
   const shiur = await ownShiur(user.id, shiurId);
   if (!shiur) return { ok: false, error: "Not found." };
+  const sugyaId = await topicOnDay(user.id, shiurId, topicId);
+  if (sugyaId === undefined) return { ok: false, error: "That topic isn't on this day." };
   if (items.length === 0 || items.length > 40) return { ok: false, error: "Nothing to add." };
   for (const it of items) {
     if (!SOURCE_TYPES.includes(it.type)) return { ok: false, error: "Choose a type for every source." };
@@ -171,6 +187,7 @@ export async function createSources(
           userId: user.id,
           shiurId,
           type: it.type,
+          sugyaId,
           sefer: clip(it.sefer, 200),
           dibburHamaschil: clip(it.dibburHamaschil, 300),
           masechta: onDaf ? shiur.masechta : null,
@@ -264,12 +281,18 @@ export async function updateSource(
     dibburHamaschil?: string;
     reference?: string;
     location?: { masechta: string; daf: number; amud: string } | null;
+    topicId?: string | null;
   },
 ): Promise<{ ok: boolean; error?: string }> {
   const user = await requireUser();
   const src = await ownSource(user.id, id);
   if (!src) return { ok: false, error: "Not found." };
   const set: Partial<typeof sources.$inferInsert> = { updatedAt: new Date() };
+  if (patch.topicId !== undefined) {
+    const sugyaId = await topicOnDay(user.id, src.shiurId, patch.topicId);
+    if (sugyaId === undefined) return { ok: false, error: "That topic isn't on this day." };
+    set.sugyaId = sugyaId;
+  }
   if (patch.type !== undefined) {
     if (!SOURCE_TYPES.includes(patch.type)) return { ok: false, error: "Unknown type." };
     if (patch.type !== src.type) {

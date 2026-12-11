@@ -12,6 +12,10 @@ A notebook for a Gemara shiur. Every shiur day is organized around the exact pas
 - **Move between days** with previous/next arrows.
 - **Accounts** with email and password through Supabase, restricted to `ALLOWED_EMAILS`.
 
+## Day layout
+
+Each day page is: the **Gemara** (with Rashi & Tosafos) on top, then the day's **topics** as dropdowns, then **general notes**. Each topic holds its marked passages, its own notes, its sources (tap one to see its full photo with notes underneath), and how the sources connect. iPhone (HEIC) photos are converted in the browser so they display everywhere; the untouched original is still stored.
+
 ## What works (update)
 
 - **Several sugyos per day.** Each day holds a list of sugyos, each with its own passages. Picking an earlier sugya continues it, and its page ("All days") shows everything learned in it across every day.

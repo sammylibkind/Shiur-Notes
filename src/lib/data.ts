@@ -33,7 +33,13 @@ export type ShiurListItem = Awaited<ReturnType<typeof listShiurim>>[number];
 async function loadDaySugyos(userId: string, shiurId: string) {
   const db = await getDb();
   const rows = await db
-    .select({ linkId: shiurSugyos.id, sugyaId: sugyos.id, title: sugyos.title, position: shiurSugyos.position })
+    .select({
+      linkId: shiurSugyos.id,
+      sugyaId: sugyos.id,
+      title: sugyos.title,
+      position: shiurSugyos.position,
+      notes: shiurSugyos.notes,
+    })
     .from(shiurSugyos)
     .innerJoin(sugyos, eq(sugyos.id, shiurSugyos.sugyaId))
     .where(and(eq(shiurSugyos.userId, userId), eq(shiurSugyos.shiurId, shiurId)))
@@ -92,6 +98,7 @@ async function loadSources(userId: string, shiurId: string) {
           width: sourceImages.width,
           height: sourceImages.height,
           position: sourceImages.position,
+          originalType: sourceImages.originalType,
         })
         .from(sourceImages)
         .where(

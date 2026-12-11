@@ -157,7 +157,7 @@ export function NewShiurForm({
 
       <label className="block">
         <span className="label">
-          First sugya <span className="normal-case tracking-normal text-faint">(you can add more on the day)</span>
+          First topic <span className="normal-case tracking-normal text-faint">(you can add more on the day)</span>
         </span>
         <input
           name="sugya"

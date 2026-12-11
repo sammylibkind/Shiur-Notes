@@ -3,7 +3,18 @@
 import { useEffect, useState } from "react";
 
 /** Full-screen view of the original photo. Tap or click to switch between fit and full size. */
-export function Lightbox({ imageId, onClose }: { imageId: string; onClose: () => void }) {
+export function Lightbox({
+  imageId,
+  originalType = "image/jpeg",
+  onClose,
+}: {
+  imageId: string;
+  originalType?: string;
+  onClose: () => void;
+}) {
+  // Browsers can't draw HEIC (iPhone) originals, so show the high-resolution display copy instead.
+  const viewable = !/hei[cf]/i.test(originalType);
+  const src = `/api/images/${imageId}${viewable ? "?size=original" : ""}`;
   const [zoom, setZoom] = useState(false);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -23,7 +34,7 @@ export function Lightbox({ imageId, onClose }: { imageId: string; onClose: () =>
         <span>{zoom ? "Full size — scroll to move" : "Original photo — tap to zoom"}</span>
         <div className="flex items-center gap-4">
           <a href={`/api/images/${imageId}?size=original`} target="_blank" rel="noreferrer" className="hover:text-white">
-            Open
+            Download original
           </a>
           <button onClick={onClose} className="hover:text-white" aria-label="Close">
             Close
@@ -34,7 +45,7 @@ export function Lightbox({ imageId, onClose }: { imageId: string; onClose: () =>
         {!loaded && <p className="absolute inset-x-0 top-1/2 text-center text-sm text-white/60">Loading original…</p>}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={`/api/images/${imageId}?size=original`}
+          src={src}
           alt="Original source photo"
           onLoad={() => setLoaded(true)}
           onClick={() => setZoom((z) => !z)}

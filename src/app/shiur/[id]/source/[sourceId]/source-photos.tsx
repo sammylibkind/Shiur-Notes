@@ -5,9 +5,9 @@ import { useRef, useState } from "react";
 import { addSourceImages, deleteSourceImage, prepareUploads } from "@/app/source-actions";
 import { Plus, Trash } from "@/components/icons";
 import { Lightbox } from "@/components/sources/lightbox";
-import { makeDisplayCopy, uploadPhoto } from "@/lib/upload-client";
+import { fileType, makeDisplayCopy, uploadPhoto } from "@/lib/upload-client";
 
-type Img = { id: string; width: number | null; height: number | null };
+type Img = { id: string; width: number | null; height: number | null; originalType: string };
 
 /** The original packet photos, full width, with tap-to-zoom on the untouched original. */
 export function SourcePhotos({ shiurId, sourceId, images }: { shiurId: string; sourceId: string; images: Img[] }) {
@@ -24,7 +24,7 @@ export function SourcePhotos({ shiurId, sourceId, images }: { shiurId: string; s
     setError(null);
     try {
       const list = Array.from(files).slice(0, 20);
-      const prep = await prepareUploads(shiurId, list.map((f) => ({ type: f.type })));
+      const prep = await prepareUploads(shiurId, list.map((f) => ({ type: fileType(f) })));
       if (!prep.ok) throw new Error(prep.error);
       const uploaded = await Promise.all(
         list.map(async (f, i) => uploadPhoto(prep.images[i], f, await makeDisplayCopy(f))),
@@ -97,7 +97,13 @@ export function SourcePhotos({ shiurId, sourceId, images }: { shiurId: string; s
         <Plus /> {busy ? "Uploading…" : images.length ? "Add another page" : "Add a photo"}
       </button>
       {error && <p className="mt-2 text-sm text-danger">{error}</p>}
-      {open && <Lightbox imageId={open} onClose={() => setOpen(null)} />}
+      {open && (
+        <Lightbox
+          imageId={open}
+          originalType={images.find((i) => i.id === open)?.originalType}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </div>
   );
 }

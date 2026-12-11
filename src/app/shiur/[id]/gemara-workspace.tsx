@@ -1,22 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import {
-  addSugyaToDay,
-  deletePassage,
-  moveSugyaInDay,
-  removeSugyaFromDay,
-  renameSugya,
-  savePassage,
-  updatePassage,
-} from "@/app/actions";
-import { ChevronDown, ChevronLeft, ChevronRight, Locate, Plus, Star, Trash } from "@/components/icons";
-import { passageKindLabel } from "@/components/sources/names";
+import { savePassage } from "@/app/actions";
+import { ChevronDown, ChevronLeft, ChevronRight } from "@/components/icons";
 import type { DaySugya } from "@/lib/data";
 import type { GemaraPassage, TextKind } from "@/lib/db/schema";
-import { formatDate } from "@/lib/format";
 import {
   COMMENTARIES,
   GEMARA_VERSIONS,
@@ -66,8 +55,6 @@ export function GemaraWorkspace({
   initialError,
   passages,
   sugyos,
-  knownSugyos,
-  connectionCounts = {},
 }: {
   shiurId: string;
   masechta: string;
@@ -76,8 +63,6 @@ export function GemaraWorkspace({
   initialError: string | null;
   passages: GemaraPassage[];
   sugyos: DaySugya[];
-  knownSugyos: string[];
-  connectionCounts?: Record<string, number>;
 }) {
   const router = useRouter();
   const m = getMasechta(masechta)!;
@@ -96,6 +81,7 @@ export function GemaraWorkspace({
   const [focusId, setFocusId] = useState<string | null>(null);
   const [lastSugya, setLastSugya] = useState<string | null>(sugyos[0]?.sugyaId ?? null);
   const textRef = useRef<HTMLDivElement>(null);
+  const readerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setShowComm(readPref("reader:commentary", true)), []);
 
@@ -281,6 +267,18 @@ export function GemaraWorkspace({
     }, 400);
   };
 
+  // "Show in text" from a topic below.
+  const locateRef = useRef(locate);
+  locateRef.current = locate;
+  useEffect(() => {
+    const on = (e: Event) => {
+      const p = passages.find((x) => x.id === (e as CustomEvent<string>).detail);
+      if (p) locateRef.current(p);
+    };
+    window.addEventListener("shiur:locate", on);
+    return () => window.removeEventListener("shiur:locate", on);
+  }, [passages]);
+
   const cls = (pos: Sel): string[] => {
     const mk = marks.get(`${pos.k}:${pos.s}:${pos.c}:${pos.w}`);
     const out = ["w"];
@@ -338,19 +336,9 @@ export function GemaraWorkspace({
 
   return (
     <div>
-      <SugyaGroups
-        shiurId={shiurId}
-        sugyos={sugyos}
-        knownSugyos={knownSugyos}
-        passages={passages}
-        masechtaHe={m.he}
-        focusId={focusId}
-        connectionCounts={connectionCounts}
-        onLocate={locate}
-        onChanged={() => router.refresh()}
-      />
 
-      <div className="card mt-6 overflow-hidden">
+
+      <div className="card overflow-hidden" ref={readerRef}>
         <div className="flex items-center justify-between gap-2 border-b border-line px-2 py-2 sm:px-3" dir="rtl">
           <button
             className="btn-text rounded px-2 py-1 hover:bg-paper"
@@ -564,203 +552,6 @@ export function GemaraWorkspace({
   );
 }
 
-/* ───────────────────────── Sugyos and their passages ───────────────────────── */
-
-function SugyaGroups({
-  shiurId,
-  sugyos,
-  knownSugyos,
-  passages,
-  masechtaHe,
-  focusId,
-  connectionCounts,
-  onLocate,
-  onChanged,
-}: {
-  shiurId: string;
-  sugyos: DaySugya[];
-  knownSugyos: string[];
-  passages: GemaraPassage[];
-  masechtaHe: string;
-  focusId: string | null;
-  connectionCounts: Record<string, number>;
-  onLocate: (p: GemaraPassage) => void;
-  onChanged: () => void;
-}) {
-  const unassigned = passages.filter((p) => !p.sugyaId || !sugyos.some((s) => s.sugyaId === p.sugyaId));
-  const card = (p: GemaraPassage) => (
-    <PassageCard
-      key={p.id}
-      p={p}
-      masechtaHe={masechtaHe}
-      sugyos={sugyos}
-      focused={focusId === p.id}
-      connected={connectionCounts[p.id] ?? 0}
-      onLocate={() => onLocate(p)}
-      onChanged={onChanged}
-    />
-  );
-
-  return (
-    <div className="space-y-6">
-      {sugyos.map((s, i) => {
-        const list = passages.filter((p) => p.sugyaId === s.sugyaId);
-        return (
-          <div key={s.linkId}>
-            <SugyaHeader s={s} first={i === 0} last={i === sugyos.length - 1} onChanged={onChanged} />
-            {list.length ? (
-              <ol className="mt-3 space-y-3">{list.map(card)}</ol>
-            ) : (
-              <p className="mt-2 text-sm text-faint">No passages in this sugya yet. Mark them in the text below.</p>
-            )}
-          </div>
-        );
-      })}
-
-      {unassigned.length > 0 && (
-        <div>
-          {sugyos.length > 0 && <p className="label mb-2">Not in a sugya</p>}
-          <ol className="space-y-3">{unassigned.map(card)}</ol>
-        </div>
-      )}
-
-      {passages.length === 0 && sugyos.length === 0 && (
-        <p className="rounded-lg border border-dashed border-line-strong px-4 py-5 text-sm text-muted">
-          Add the sugyos learned today, then mark the exact lines — in the Gemara, Rashi or Tosafos — in the text below.
-        </p>
-      )}
-
-      <AddSugya
-        shiurId={shiurId}
-        known={knownSugyos.filter((k) => !sugyos.some((s) => s.title === k))}
-        onChanged={onChanged}
-      />
-    </div>
-  );
-}
-
-function SugyaHeader({ s, first, last, onChanged }: { s: DaySugya; first: boolean; last: boolean; onChanged: () => void }) {
-  const [title, setTitle] = useState(s.title);
-  const [pending, start] = useTransition();
-  const [confirm, setConfirm] = useState(false);
-  useEffect(() => setTitle(s.title), [s.title]);
-  const run = (fn: () => Promise<unknown>) =>
-    start(async () => {
-      await fn();
-      onChanged();
-    });
-  return (
-    <div className="border-b border-line-strong pb-1.5">
-      <div className="flex items-center gap-1">
-        <span className="label mr-1 shrink-0">Sugya</span>
-        <input
-          aria-label="Sugya name"
-          dir="auto"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onBlur={() => title.trim() && title !== s.title && run(() => renameSugya(s.sugyaId, title))}
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-          className="font-hebrew min-w-0 flex-1 bg-transparent text-xl outline-none"
-          maxLength={200}
-        />
-        <Link href={`/sugya/${s.sugyaId}`} className="btn-text shrink-0 px-1 text-xs" title="Everything learned in this sugya">
-          All days
-        </Link>
-        <IconBtn label="Move sugya up" disabled={first || pending} onClick={() => run(() => moveSugyaInDay(s.linkId, -1))}>
-          <ChevronDown className="h-4 w-4 rotate-180" />
-        </IconBtn>
-        <IconBtn label="Move sugya down" disabled={last || pending} onClick={() => run(() => moveSugyaInDay(s.linkId, 1))}>
-          <ChevronDown className="h-4 w-4" />
-        </IconBtn>
-        <IconBtn label="Remove sugya from this day" onClick={() => setConfirm(true)}>
-          <Trash />
-        </IconBtn>
-      </div>
-      {s.otherDays.length > 0 && (
-        <p className="text-xs text-muted">
-          Also learned{" "}
-          {s.otherDays.map((d, i) => (
-            <Fragment key={d.shiurId}>
-              {i > 0 && ", "}
-              <Link href={`/shiur/${d.shiurId}`} className="underline underline-offset-2 hover:text-ink">
-                {formatDate(d.date, true)}
-              </Link>
-            </Fragment>
-          ))}
-        </p>
-      )}
-      {confirm && (
-        <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
-          <span>Remove this sugya from today? Its passages stay on the day.</span>
-          <button className="btn-ghost !border-danger !py-1 !text-danger" onClick={() => run(() => removeSugyaFromDay(s.linkId))}>
-            Remove
-          </button>
-          <button className="btn-text" onClick={() => setConfirm(false)}>
-            Cancel
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function AddSugya({ shiurId, known, onChanged }: { shiurId: string; known: string[]; onChanged: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  const submit = () =>
-    start(async () => {
-      const res = await addSugyaToDay(shiurId, title);
-      if (!res.ok) {
-        setError(res.error ?? "Couldn't add.");
-        return;
-      }
-      setTitle("");
-      setOpen(false);
-      setError(null);
-      onChanged();
-    });
-  if (!open)
-    return (
-      <button className="btn-text" onClick={() => setOpen(true)}>
-        <Plus /> Add a sugya
-      </button>
-    );
-  return (
-    <div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <input
-          autoFocus
-          dir="auto"
-          list="known-sugyos"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && title.trim() && submit()}
-          placeholder="Sugya name — or pick an earlier one to continue it"
-          className="field !py-2 sm:flex-1"
-          maxLength={200}
-          aria-label="New sugya name"
-        />
-        <datalist id="known-sugyos">
-          {known.map((k) => (
-            <option key={k} value={k} />
-          ))}
-        </datalist>
-        <div className="flex gap-2">
-          <button className="btn-primary !py-2" disabled={!title.trim() || pending} onClick={submit}>
-            Add
-          </button>
-          <button className="btn-ghost" onClick={() => setOpen(false)}>
-            Cancel
-          </button>
-        </div>
-      </div>
-      {error && <p className="mt-1 text-sm text-danger">{error}</p>}
-    </div>
-  );
-}
-
 /* ───────────────────────── Selection bar ───────────────────────── */
 
 function SelectionBar({
@@ -824,13 +615,13 @@ function SelectionBar({
                 onKeyDown={(e) => e.key === "Enter" && !pending && save()}
               />
               {sugyos.length > 0 && (
-                <select value={sugya} onChange={(e) => setSugya(e.target.value)} className="field !py-2" aria-label="Sugya">
+                <select value={sugya} onChange={(e) => setSugya(e.target.value)} className="field !py-2" aria-label="Topic">
                   {sugyos.map((s) => (
                     <option key={s.sugyaId} value={s.sugyaId}>
-                      Sugya: {s.title}
+                      Topic: {s.title}
                     </option>
                   ))}
-                  <option value="">Not in a sugya</option>
+                  <option value="">Not in a topic</option>
                 </select>
               )}
             </div>
@@ -867,146 +658,5 @@ function SelectionBar({
         </div>
       </div>
     </div>
-  );
-}
-
-/* ───────────────────────── Passage card ───────────────────────── */
-
-function PassageCard({
-  p,
-  masechtaHe,
-  sugyos,
-  focused,
-  connected,
-  onLocate,
-  onChanged,
-}: {
-  p: GemaraPassage;
-  masechtaHe: string;
-  sugyos: DaySugya[];
-  focused: boolean;
-  connected: number;
-  onLocate: () => void;
-  onChanged: () => void;
-}) {
-  const [label, setLabel] = useState(p.label);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [pending, start] = useTransition();
-  useEffect(() => setLabel(p.label), [p.label]);
-  const isComm = p.textKind !== "gemara";
-  const run = (fn: () => Promise<unknown>) =>
-    start(async () => {
-      await fn();
-      onChanged();
-    });
-
-  return (
-    <li
-      className={`card relative px-4 py-3.5 transition-colors ${focused ? "border-mark-strong" : ""} ${p.isPrimary ? "border-l-[3px] border-l-mark-strong" : ""}`}
-    >
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        {p.isPrimary && <span className="font-medium uppercase tracking-[0.08em] text-ink">Main passage</span>}
-        <span className={isComm ? "font-hebrew text-sm text-ink" : p.isPrimary ? "hidden" : "uppercase tracking-[0.08em]"}>
-          {passageKindLabel(p)}
-        </span>
-        <span className="font-hebrew text-sm text-ink/70" dir="rtl">
-          {masechtaHe} {dafLabelHe(p.daf, p.amud)}
-        </span>
-        {connected > 0 && (
-          <span className="rounded bg-paper px-1.5 py-0.5 text-[11px]">
-            {connected} source{connected === 1 ? "" : "s"}
-          </span>
-        )}
-        <div className="ml-auto flex items-center gap-0.5">
-          <IconBtn label="Show in text" onClick={onLocate}>
-            <Locate />
-          </IconBtn>
-          {!p.isPrimary && (
-            <IconBtn label="Make main passage" disabled={pending} onClick={() => run(() => updatePassage(p.id, { isPrimary: true }))}>
-              <Star />
-            </IconBtn>
-          )}
-          <IconBtn label="Delete passage" onClick={() => setConfirmDelete(true)}>
-            <Trash />
-          </IconBtn>
-        </div>
-      </div>
-      <input
-        aria-label="Passage label"
-        dir="auto"
-        value={label}
-        placeholder="Add a label…"
-        onChange={(e) => setLabel(e.target.value)}
-        onBlur={() => label !== p.label && run(() => updatePassage(p.id, { label }))}
-        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-        className="mt-1 w-full bg-transparent text-[15px] font-medium outline-none placeholder:font-normal placeholder:text-faint"
-        maxLength={200}
-      />
-      <button type="button" onClick={onLocate} className="mt-1 block w-full text-right">
-        <p className={`line-clamp-3 leading-relaxed text-ink/85 ${isComm ? "comm" : "font-hebrew text-lg"}`} dir="rtl">
-          {p.textSnapshot}
-        </p>
-      </button>
-      {sugyos.length > 1 && (
-        <label className="mt-2 flex items-center gap-2 text-xs text-muted">
-          Sugya
-          <select
-            value={p.sugyaId ?? ""}
-            onChange={(e) => run(() => updatePassage(p.id, { sugyaId: e.target.value || null }))}
-            className="rounded border border-line bg-surface px-1.5 py-0.5 text-ink"
-          >
-            {sugyos.map((s) => (
-              <option key={s.sugyaId} value={s.sugyaId}>
-                {s.title}
-              </option>
-            ))}
-            <option value="">Not in a sugya</option>
-          </select>
-        </label>
-      )}
-      {confirmDelete && (
-        <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-sm">
-          <span>
-            Delete this passage?
-            {connected > 0 && (
-              <span className="block text-danger">
-                {connected} source connection{connected === 1 ? "" : "s"} to it will be removed too.
-              </span>
-            )}
-          </span>
-          <button className="btn-ghost !border-danger !py-1 !text-danger" disabled={pending} onClick={() => run(() => deletePassage(p.id))}>
-            Delete
-          </button>
-          <button className="btn-text" onClick={() => setConfirmDelete(false)}>
-            Cancel
-          </button>
-        </div>
-      )}
-    </li>
-  );
-}
-
-function IconBtn({
-  label,
-  onClick,
-  disabled,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      onClick={onClick}
-      disabled={disabled}
-      className="rounded p-1.5 text-faint transition-colors hover:bg-paper hover:text-ink disabled:opacity-30"
-    >
-      {children}
-    </button>
   );
 }

@@ -19,6 +19,7 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "drizzle-orm": "^0.45.4",
+    "heic-to": "^1.6.7",
     "next": "15.5.29",
     "postgres": "^3.4.11",
     "react": "19.1.0",

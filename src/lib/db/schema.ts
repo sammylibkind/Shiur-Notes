@@ -127,6 +127,7 @@ export const shiurSugyos = pgTable(
       .notNull()
       .references(() => sugyos.id, { onDelete: "cascade" }),
     position: integer("position").notNull().default(0),
+    notes: text("notes").notNull().default(""), // notes for this topic on this day
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [uniqueIndex("shiur_sugyos_unique").on(t.shiurId, t.sugyaId), index("shiur_sugyos_sugya_idx").on(t.sugyaId)],
@@ -168,6 +169,7 @@ export const sources = pgTable(
       .notNull()
       .references(() => shiurim.id, { onDelete: "cascade" }),
     type: text("type").$type<SourceType>().notNull(),
+    sugyaId: uuid("sugya_id").references(() => sugyos.id, { onDelete: "set null" }), // the topic it belongs to
     sefer: text("sefer").notNull().default(""), // author / sefer, e.g. תוספות, קצות החושן
     dibburHamaschil: text("dibbur_hamaschil").notNull().default(""),
     masechta: text("masechta"), // where the source sits, when it is on a daf

@@ -6,7 +6,7 @@ import { createSources, prepareUploads, type NewSource } from "@/app/source-acti
 import { Plus } from "@/components/icons";
 import type { GemaraPassage, Relation, Source, SourceType } from "@/lib/db/schema";
 import { RELATION_LABELS, RELATION_ORDER, SEFER_SUGGESTIONS, TYPE_ORDER } from "@/lib/sources-shared";
-import { makeDisplayCopy, uploadPhoto, type DisplayCopy } from "@/lib/upload-client";
+import { fileType, makeDisplayCopy, uploadPhoto, type DisplayCopy } from "@/lib/upload-client";
 import { passageTitle, sourceTitle } from "./names";
 
 type Draft = {
@@ -27,7 +27,11 @@ export function AddSources({
   passages,
   sources,
   knownSefarim,
+  topicId = null,
+  label = "Add sources",
 }: {
+  topicId?: string | null;
+  label?: string;
   shiurId: string;
   passages: GemaraPassage[];
   sources: Source[];
@@ -40,7 +44,9 @@ export function AddSources({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const primary = passages.find((p) => p.isPrimary) ?? passages[0];
+  // Default first connection: this topic's main passage, else its first passage, else the day's main passage.
+  const inTopic = topicId ? passages.filter((p) => p.sugyaId === topicId) : [];
+  const primary = inTopic.find((p) => p.isPrimary) ?? inTopic[0] ?? passages.find((p) => p.isPrimary) ?? passages[0];
   const defaultTarget = primary ? `p:${primary.id}` : "";
 
   const onPick = async (files: FileList | null) => {
@@ -61,8 +67,13 @@ export function AddSources({
     setCombine(false);
     setDrafts(fresh);
     for (const d of fresh) {
-      const copy = await makeDisplayCopy(d.file);
-      setDrafts((cur) => cur.map((x) => (x.key === d.key ? { ...x, copy } : x)));
+      try {
+        const copy = await makeDisplayCopy(d.file);
+        setDrafts((cur) => cur.map((x) => (x.key === d.key ? { ...x, copy } : x)));
+      } catch (e) {
+        setDrafts((cur) => cur.filter((x) => x.key !== d.key));
+        setError(e instanceof Error ? e.message : "Couldn't read a photo.");
+      }
     }
     if (input.current) input.current.value = "";
   };
@@ -85,7 +96,7 @@ export function AddSources({
     try {
       const prep = await prepareUploads(
         shiurId,
-        drafts.map((d) => ({ type: d.file.type })),
+        drafts.map((d) => ({ type: fileType(d.file) })),
       );
       if (!prep.ok) throw new Error(prep.error);
       const uploaded = await Promise.all(
@@ -115,7 +126,7 @@ export function AddSources({
           : null,
       });
       const items = combine ? [toItem(drafts[0], uploaded)] : drafts.map((d, i) => toItem(d, [uploaded[i]]));
-      const res = await createSources(shiurId, items);
+      const res = await createSources(shiurId, items, topicId);
       if (!res.ok) throw new Error(res.error);
       close();
       router.refresh();
@@ -146,8 +157,9 @@ export function AddSources({
         onChange={(e) => onPick(e.target.files)}
         aria-label="Choose photos"
       />
+      {error && drafts.length === 0 && <span className="text-sm text-danger">{error}</span>}
       <button type="button" className="btn-ghost !py-1.5" onClick={() => input.current?.click()}>
-        <Plus /> Add sources
+        <Plus /> {label}
       </button>
 
       {drafts.length > 0 && (

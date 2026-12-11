@@ -11,7 +11,7 @@ import { RELATION_LABELS } from "@/lib/sources-shared";
 
 export const dynamic = "force-dynamic";
 
-/** One sugya across every day it was learned: its passages and the sources connected to them. */
+/** One topic (sugya) across every day it was learned: its passages and the sources connected to them. */
 export default async function SugyaPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser();
@@ -29,7 +29,7 @@ export default async function SugyaPage({ params }: { params: Promise<{ id: stri
         </Link>
         <header className="mt-6 pb-6">
           <p className="label">
-            Sugya · <span className="font-hebrew normal-case tracking-normal">{m?.he}</span>
+            Topic · <span className="font-hebrew normal-case tracking-normal">{m?.he}</span>
           </p>
           <h1 className="font-hebrew mt-2 text-4xl leading-tight" dir="auto">
             {sugya.title}
@@ -52,7 +52,7 @@ export default async function SugyaPage({ params }: { params: Promise<{ id: stri
                   </span>
                 </Link>
                 {list.length === 0 ? (
-                  <p className="mt-2 text-sm text-faint">No passages marked for this sugya that day.</p>
+                  <p className="mt-2 text-sm text-faint">No passages marked for this topic that day.</p>
                 ) : (
                   <ul className="mt-3 space-y-3">
                     {list.map((p) => {

@@ -1,0 +1,653 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Fragment, useEffect, useState, useTransition } from "react";
+import {
+  addSugyaToDay,
+  deletePassage,
+  moveSugyaInDay,
+  removeSugyaFromDay,
+  renameSugya,
+  updatePassage,
+} from "@/app/actions";
+import { moveSource, updateSource } from "@/app/source-actions";
+import { NotesEditor } from "@/app/shiur/[id]/notes-editor";
+import { ChevronDown, Locate, Plus, Star, Trash } from "@/components/icons";
+import { AddSources } from "@/components/sources/add-sources";
+import { Lightbox } from "@/components/sources/lightbox";
+import { passageKindLabel, passageTitle, sourceSubtitle, sourceTitle } from "@/components/sources/names";
+import { SugyaMap } from "@/components/sources/sugya-map";
+import type { DaySugya, SourceWithImages } from "@/lib/data";
+import type { Connection, GemaraPassage } from "@/lib/db/schema";
+import { formatDate } from "@/lib/format";
+import { dafLabelHe } from "@/lib/masechtos";
+import { RELATION_LABELS, TYPE_LABELS, TYPE_ORDER } from "@/lib/sources-shared";
+
+type Day = { masechta: string; daf: number; amud: string };
+
+/** Ask the Gemara reader (above) to show a passage. */
+export function locatePassage(id: string) {
+  window.dispatchEvent(new CustomEvent("shiur:locate", { detail: id }));
+}
+
+function usePersistentOpen(key: string, fallback: boolean) {
+  const [open, setOpen] = useState(fallback);
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem(key);
+      if (v !== null) setOpen(v === "1");
+    } catch {}
+  }, [key]);
+  const toggle = () =>
+    setOpen((o) => {
+      try {
+        localStorage.setItem(key, o ? "0" : "1");
+      } catch {}
+      return !o;
+    });
+  return [open, toggle] as const;
+}
+
+/**
+ * The day's topics, each a dropdown holding everything learned on it:
+ * the passages marked in the text, notes, sources (with their photos) and connections.
+ */
+export function TopicsPanel({
+  shiurId,
+  day,
+  topics,
+  knownTopics,
+  passages,
+  sources,
+  connections,
+}: {
+  shiurId: string;
+  day: Day;
+  topics: DaySugya[];
+  knownTopics: string[];
+  passages: GemaraPassage[];
+  sources: SourceWithImages[];
+  connections: Connection[];
+}) {
+  const ids = new Set(topics.map((t) => t.sugyaId));
+  const loosePassages = passages.filter((p) => !p.sugyaId || !ids.has(p.sugyaId));
+  const looseSources = sources.filter((s) => !s.sugyaId || !ids.has(s.sugyaId));
+  const knownSefarim = [...new Set(sources.map((s) => s.sefer).filter(Boolean))];
+  const common = { shiurId, day, topics, passages, sources, connections, knownSefarim };
+
+  return (
+    <div className="space-y-3">
+      {topics.length === 0 && loosePassages.length === 0 && looseSources.length === 0 && (
+        <p className="rounded-lg border border-dashed border-line-strong px-4 py-5 text-sm text-muted">
+          Add the topics learned today. Each one is a dropdown for its passages, notes and sources.
+        </p>
+      )}
+      {topics.map((t, i) => (
+        <TopicCard
+          key={t.linkId}
+          {...common}
+          topic={t}
+          first={i === 0}
+          last={i === topics.length - 1}
+          myPassages={passages.filter((p) => p.sugyaId === t.sugyaId)}
+          mySources={sources.filter((s) => s.sugyaId === t.sugyaId)}
+        />
+      ))}
+      {(loosePassages.length > 0 || looseSources.length > 0) && (
+        <TopicCard {...common} topic={null} first last myPassages={loosePassages} mySources={looseSources} />
+      )}
+      <AddTopic shiurId={shiurId} known={knownTopics.filter((k) => !topics.some((t) => t.title === k))} />
+    </div>
+  );
+}
+
+function TopicCard({
+  shiurId,
+  day,
+  topic,
+  topics,
+  first,
+  last,
+  passages,
+  sources,
+  connections,
+  knownSefarim,
+  myPassages,
+  mySources,
+}: {
+  shiurId: string;
+  day: Day;
+  topic: DaySugya | null; // null = "Not in a topic"
+  topics: DaySugya[];
+  first: boolean;
+  last: boolean;
+  passages: GemaraPassage[];
+  sources: SourceWithImages[];
+  connections: Connection[];
+  knownSefarim: string[];
+  myPassages: GemaraPassage[];
+  mySources: SourceWithImages[];
+}) {
+  const router = useRouter();
+  const [open, toggle] = usePersistentOpen(`topic:${topic?.linkId ?? `${shiurId}:none`}`, true);
+  const [title, setTitle] = useState(topic?.title ?? "");
+  const [confirm, setConfirm] = useState(false);
+  const [pending, start] = useTransition();
+  useEffect(() => setTitle(topic?.title ?? ""), [topic?.title]);
+  const run = (fn: () => Promise<unknown>) =>
+    start(async () => {
+      await fn();
+      router.refresh();
+    });
+
+  const passageIds = new Set(myPassages.map((p) => p.id));
+  const mapConnections = connections.filter(
+    (c) => (c.toPassageId && passageIds.has(c.toPassageId)) || mySources.some((s) => s.id === c.fromSourceId),
+  );
+
+  return (
+    <section className={`card overflow-hidden ${open ? "" : "hover:border-line-strong"}`}>
+      <div className="flex items-center gap-1 px-3 py-2.5 sm:px-4">
+        <button type="button" onClick={toggle} aria-expanded={open} aria-label={open ? "Collapse topic" : "Expand topic"} className="rounded p-1 text-faint hover:text-ink">
+          <ChevronDown className={`h-4 w-4 transition-transform ${open ? "" : "-rotate-90"}`} />
+        </button>
+        {topic ? (
+          <input
+            aria-label="Topic name"
+            dir="auto"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onBlur={() => title.trim() && title !== topic.title && run(() => renameSugya(topic.sugyaId, title))}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            className="font-hebrew min-w-0 flex-1 bg-transparent text-xl outline-none"
+            maxLength={200}
+          />
+        ) : (
+          <button type="button" onClick={toggle} className="flex-1 text-left text-sm font-medium text-muted">
+            Not in a topic
+          </button>
+        )}
+        <span className="hidden shrink-0 text-xs text-faint sm:inline">
+          {myPassages.length} passage{myPassages.length === 1 ? "" : "s"} · {mySources.length} source{mySources.length === 1 ? "" : "s"}
+        </span>
+        {topic && (
+          <>
+            <IconBtn label="Move topic up" disabled={first || pending} onClick={() => run(() => moveSugyaInDay(topic.linkId, -1))}>
+              <ChevronDown className="h-4 w-4 rotate-180" />
+            </IconBtn>
+            <IconBtn label="Move topic down" disabled={last || pending} onClick={() => run(() => moveSugyaInDay(topic.linkId, 1))}>
+              <ChevronDown className="h-4 w-4" />
+            </IconBtn>
+            <IconBtn label="Remove topic from this day" onClick={() => setConfirm(true)}>
+              <Trash />
+            </IconBtn>
+          </>
+        )}
+      </div>
+
+      {topic && (topic.otherDays.length > 0 || open) && (
+        <p className="-mt-1.5 px-4 pb-2 pl-11 text-xs text-muted">
+          {topic.otherDays.length > 0 && (
+            <>
+              Also learned{" "}
+              {topic.otherDays.map((d, i) => (
+                <Fragment key={d.shiurId}>
+                  {i > 0 && ", "}
+                  <Link href={`/shiur/${d.shiurId}`} className="underline underline-offset-2 hover:text-ink">
+                    {formatDate(d.date, true)}
+                  </Link>
+                </Fragment>
+              ))}
+              {" · "}
+            </>
+          )}
+          <Link href={`/sugya/${topic.sugyaId}`} className="underline underline-offset-2 hover:text-ink">
+            Everything in this topic
+          </Link>
+        </p>
+      )}
+
+      {confirm && topic && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3 text-sm">
+          <span>Remove this topic from today? Its passages and sources stay on the day.</span>
+          <button className="btn-ghost !border-danger !py-1 !text-danger" onClick={() => run(() => removeSugyaFromDay(topic.linkId))}>
+            Remove
+          </button>
+          <button className="btn-text" onClick={() => setConfirm(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {open && (
+        <div className="space-y-6 border-t border-line bg-paper/40 px-3 py-4 sm:px-5">
+          <div>
+            <h3 className="label mb-2">Gemara, Rashi &amp; Tosafos</h3>
+            {myPassages.length ? (
+              <ol className="space-y-2.5">
+                {myPassages.map((p) => (
+                  <PassageCard
+                    key={p.id}
+                    p={p}
+                    topics={topics}
+                    connected={connections.filter((c) => c.toPassageId === p.id).length}
+                  />
+                ))}
+              </ol>
+            ) : (
+              <p className="text-sm text-faint">
+                No passages yet. Mark them in the text above and choose this topic when saving.
+              </p>
+            )}
+          </div>
+
+          {topic && (
+            <div>
+              <h3 className="label mb-2">Notes</h3>
+              <NotesEditor
+                id={topic.linkId}
+                initial={topic.notes}
+                kind="topic"
+                minHeight={110}
+                placeholder={"Notes on this topic — questions, explanations, chakiros…\nכתוב בעברית או באנגלית"}
+              />
+            </div>
+          )}
+
+          <div>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <h3 className="label">Sources</h3>
+              <AddSources
+                shiurId={shiurId}
+                passages={passages}
+                sources={sources}
+                knownSefarim={knownSefarim}
+                topicId={topic?.sugyaId ?? null}
+                label="Add photos"
+              />
+            </div>
+            {mySources.length ? (
+              <div className="space-y-5">
+                {TYPE_ORDER.map((type) => {
+                  const list = mySources.filter((s) => s.type === type);
+                  if (!list.length) return null;
+                  return (
+                    <div key={type}>
+                      <p className="mb-1.5 flex items-baseline gap-2">
+                        <span className="font-hebrew text-base">{TYPE_LABELS[type].he}</span>
+                        <span className="text-[11px] uppercase tracking-[0.08em] text-faint">{TYPE_LABELS[type].en}</span>
+                      </p>
+                      <ol className="space-y-2">
+                        {list.map((s, i) => (
+                          <SourceItem
+                            key={s.id}
+                            s={s}
+                            shiurId={shiurId}
+                            day={day}
+                            topics={topics}
+                            passages={passages}
+                            sources={sources}
+                            connections={connections}
+                            first={i === 0}
+                            last={i === list.length - 1}
+                          />
+                        ))}
+                      </ol>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-sm text-faint">No sources yet. Add photos from the packet.</p>
+            )}
+          </div>
+
+          {mapConnections.length > 0 && (
+            <div>
+              <h3 className="label mb-2">How the sources connect</h3>
+              <SugyaMap
+                shiurId={shiurId}
+                passages={myPassages}
+                sources={sources}
+                connections={connections}
+                day={day}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ───────────────────────── Source with its photo ───────────────────────── */
+
+function SourceItem({
+  s,
+  shiurId,
+  day,
+  topics,
+  passages,
+  sources,
+  connections,
+  first,
+  last,
+}: {
+  s: SourceWithImages;
+  shiurId: string;
+  day: Day;
+  topics: DaySugya[];
+  passages: GemaraPassage[];
+  sources: SourceWithImages[];
+  connections: Connection[];
+  first: boolean;
+  last: boolean;
+}) {
+  const router = useRouter();
+  const [open, toggle] = usePersistentOpen(`source:${s.id}`, false);
+  const [zoom, setZoom] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const run = (fn: () => Promise<unknown>) =>
+    start(async () => {
+      await fn();
+      router.refresh();
+    });
+  const out = connections.filter((c) => c.fromSourceId === s.id);
+  const sub = sourceSubtitle(s, day);
+  const cover = s.images[0];
+
+  return (
+    <li className="card overflow-hidden">
+      <div className="flex items-stretch">
+        <button type="button" onClick={toggle} aria-expanded={open} className="flex min-w-0 flex-1 items-stretch gap-3 text-left">
+          <span className="relative w-14 shrink-0 bg-paper sm:w-16">
+            {cover && !open ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`/api/images/${cover.id}`} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover object-top" />
+            ) : (
+              <span className="absolute inset-0 flex items-center justify-center text-faint">
+                <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
+              </span>
+            )}
+          </span>
+          <span className="min-w-0 flex-1 py-2.5 pr-1">
+            <span className="font-hebrew block truncate text-lg leading-snug" dir="rtl">
+              {sourceTitle(s)}
+            </span>
+            {sub && (
+              <span className="font-hebrew block truncate text-sm text-muted" dir="rtl">
+                {sub}
+              </span>
+            )}
+            <span className="mt-1 flex flex-wrap gap-1.5">
+              {out.map((c) => {
+                const target = c.toPassageId
+                  ? passages.find((p) => p.id === c.toPassageId)
+                  : sources.find((x) => x.id === c.toSourceId);
+                const name = !target ? "…" : "textSnapshot" in target ? passageTitle(target) : sourceTitle(target);
+                return (
+                  <span key={c.id} className="rounded bg-paper px-1.5 py-0.5 text-[11px] text-muted">
+                    {RELATION_LABELS[c.relation].en} <span className="text-ink">{name}</span>
+                  </span>
+                );
+              })}
+            </span>
+          </span>
+        </button>
+        <div className="flex flex-col justify-center border-l border-line">
+          <button className="px-2.5 py-1.5 text-faint hover:text-ink disabled:opacity-20" disabled={first || pending} onClick={() => run(() => moveSource(s.id, -1))} aria-label="Move up" title="Move up">
+            <ChevronDown className="h-4 w-4 rotate-180" />
+          </button>
+          <button className="px-2.5 py-1.5 text-faint hover:text-ink disabled:opacity-20" disabled={last || pending} onClick={() => run(() => moveSource(s.id, 1))} aria-label="Move down" title="Move down">
+            <ChevronDown className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {open && (
+        <div className="space-y-4 border-t border-line px-3 py-3 sm:px-4">
+          {s.images.length === 0 && <p className="text-sm text-faint">No photo attached.</p>}
+          {s.images.map((img, i) => (
+            <button
+              key={img.id}
+              type="button"
+              onClick={() => setZoom(img.id)}
+              className="block w-full overflow-hidden rounded-md border border-line bg-surface"
+              aria-label={`Enlarge photo ${i + 1}`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`/api/images/${img.id}`}
+                alt={`${sourceTitle(s)} — photo ${i + 1}`}
+                width={img.width ?? undefined}
+                height={img.height ?? undefined}
+                className="h-auto w-full"
+              />
+            </button>
+          ))}
+          <NotesEditor
+            id={s.id}
+            initial={s.notes}
+            kind="source"
+            minHeight={110}
+            placeholder={"Notes on this source — explanation, questions, chakiros…\nכתוב בעברית או באנגלית"}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            {topics.length > 1 ? (
+              <label className="flex items-center gap-2 text-xs text-muted">
+                Topic
+                <select
+                  value={s.sugyaId ?? ""}
+                  onChange={(e) => run(() => updateSource(s.id, { topicId: e.target.value || null }))}
+                  className="rounded border border-line bg-surface px-1.5 py-0.5 text-ink"
+                >
+                  {topics.map((t) => (
+                    <option key={t.sugyaId} value={t.sugyaId}>
+                      {t.title}
+                    </option>
+                  ))}
+                  <option value="">Not in a topic</option>
+                </select>
+              </label>
+            ) : (
+              <span />
+            )}
+            <Link href={`/shiur/${shiurId}/source/${s.id}`} className="btn-text">
+              Details &amp; connections →
+            </Link>
+          </div>
+        </div>
+      )}
+      {zoom && (
+        <Lightbox
+          imageId={zoom}
+          originalType={s.images.find((i) => i.id === zoom)?.originalType}
+          onClose={() => setZoom(null)}
+        />
+      )}
+    </li>
+  );
+}
+
+/* ───────────────────────── Passage card ───────────────────────── */
+
+function PassageCard({ p, topics, connected }: { p: GemaraPassage; topics: DaySugya[]; connected: number }) {
+  const router = useRouter();
+  const [label, setLabel] = useState(p.label);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pending, start] = useTransition();
+  useEffect(() => setLabel(p.label), [p.label]);
+  const isComm = p.textKind !== "gemara";
+  const run = (fn: () => Promise<unknown>) =>
+    start(async () => {
+      await fn();
+      router.refresh();
+    });
+
+  return (
+    <li className={`card relative px-4 py-3 ${p.isPrimary ? "border-l-[3px] border-l-mark-strong" : ""}`}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+        {p.isPrimary && <span className="font-medium uppercase tracking-[0.08em] text-ink">Main passage</span>}
+        <span className={isComm ? "font-hebrew text-sm text-ink" : p.isPrimary ? "hidden" : "uppercase tracking-[0.08em]"}>
+          {passageKindLabel(p)}
+        </span>
+        <span className="font-hebrew text-sm text-ink/70">{dafLabelHe(p.daf, p.amud)}</span>
+        {connected > 0 && (
+          <span className="rounded bg-paper px-1.5 py-0.5 text-[11px]">
+            {connected} source{connected === 1 ? "" : "s"}
+          </span>
+        )}
+        <div className="ml-auto flex items-center gap-0.5">
+          <IconBtn label="Show in text" onClick={() => locatePassage(p.id)}>
+            <Locate />
+          </IconBtn>
+          {!p.isPrimary && (
+            <IconBtn label="Make main passage" disabled={pending} onClick={() => run(() => updatePassage(p.id, { isPrimary: true }))}>
+              <Star />
+            </IconBtn>
+          )}
+          <IconBtn label="Delete passage" onClick={() => setConfirmDelete(true)}>
+            <Trash />
+          </IconBtn>
+        </div>
+      </div>
+      <input
+        aria-label="Passage label"
+        dir="auto"
+        value={label}
+        placeholder="Add a label…"
+        onChange={(e) => setLabel(e.target.value)}
+        onBlur={() => label !== p.label && run(() => updatePassage(p.id, { label }))}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        className="mt-0.5 w-full bg-transparent text-[15px] font-medium outline-none placeholder:font-normal placeholder:text-faint"
+        maxLength={200}
+      />
+      <button type="button" onClick={() => locatePassage(p.id)} className="mt-0.5 block w-full text-right">
+        <p className={`line-clamp-3 leading-relaxed text-ink/85 ${isComm ? "comm" : "font-hebrew text-lg"}`} dir="rtl">
+          {p.textSnapshot}
+        </p>
+      </button>
+      {topics.length > 1 && (
+        <label className="mt-2 flex items-center gap-2 text-xs text-muted">
+          Topic
+          <select
+            value={p.sugyaId ?? ""}
+            onChange={(e) => run(() => updatePassage(p.id, { sugyaId: e.target.value || null }))}
+            className="rounded border border-line bg-surface px-1.5 py-0.5 text-ink"
+          >
+            {topics.map((t) => (
+              <option key={t.sugyaId} value={t.sugyaId}>
+                {t.title}
+              </option>
+            ))}
+            <option value="">Not in a topic</option>
+          </select>
+        </label>
+      )}
+      {confirmDelete && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-sm">
+          <span>
+            Delete this passage?
+            {connected > 0 && (
+              <span className="block text-danger">
+                {connected} source connection{connected === 1 ? "" : "s"} to it will be removed too.
+              </span>
+            )}
+          </span>
+          <button className="btn-ghost !border-danger !py-1 !text-danger" disabled={pending} onClick={() => run(() => deletePassage(p.id))}>
+            Delete
+          </button>
+          <button className="btn-text" onClick={() => setConfirmDelete(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/* ───────────────────────── Add a topic ───────────────────────── */
+
+function AddTopic({ shiurId, known }: { shiurId: string; known: string[] }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const submit = () =>
+    start(async () => {
+      const res = await addSugyaToDay(shiurId, title);
+      if (!res.ok) {
+        setError(res.error ?? "Couldn't add.");
+        return;
+      }
+      setTitle("");
+      setOpen(false);
+      setError(null);
+      router.refresh();
+    });
+  if (!open)
+    return (
+      <button className="btn-ghost w-full justify-center border-dashed !py-2.5" onClick={() => setOpen(true)}>
+        <Plus /> Add a topic
+      </button>
+    );
+  return (
+    <div className="card p-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <input
+          autoFocus
+          dir="auto"
+          list="known-topics"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && title.trim() && submit()}
+          placeholder="Topic name — or pick an earlier one to continue it"
+          className="field !py-2 sm:flex-1"
+          maxLength={200}
+          aria-label="New topic name"
+        />
+        <datalist id="known-topics">
+          {known.map((k) => (
+            <option key={k} value={k} />
+          ))}
+        </datalist>
+        <div className="flex gap-2">
+          <button className="btn-primary !py-2" disabled={!title.trim() || pending} onClick={submit}>
+            Add
+          </button>
+          <button className="btn-ghost" onClick={() => setOpen(false)}>
+            Cancel
+          </button>
+        </div>
+      </div>
+      {error && <p className="mt-1 text-sm text-danger">{error}</p>}
+    </div>
+  );
+}
+
+function IconBtn({
+  label,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+      disabled={disabled}
+      className="rounded p-1.5 text-faint transition-colors hover:bg-paper hover:text-ink disabled:opacity-30"
+    >
+      {children}
+    </button>
+  );
+}
