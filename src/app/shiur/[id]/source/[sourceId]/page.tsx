@@ -5,10 +5,10 @@ import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { Section } from "@/components/section";
 import { sourceTitle } from "@/components/sources/names";
 import { requireUser } from "@/lib/auth";
-import { getSourcePage } from "@/lib/data";
+import { getSourcePage, getSourceVocab } from "@/lib/data";
 import { formatDate } from "@/lib/format";
 import { dafLabelHe, getMasechta } from "@/lib/masechtos";
-import { TYPE_LABELS, TYPE_ORDER } from "@/lib/sources-shared";
+import { typeKey, typeRank } from "@/lib/sources-shared";
 import { NotesEditor } from "../../notes-editor";
 import { ConnectionsEditor } from "./connections-editor";
 import { SourceDetails } from "./source-details";
@@ -25,11 +25,13 @@ export default async function SourcePage({ params }: { params: Promise<{ id: str
   const m = getMasechta(shiur.masechta);
 
   // Previous / next source in the day's reading order (by type group, then position).
-  const ordered = TYPE_ORDER.flatMap((t) => shiur.sources.filter((s) => s.type === t));
+  const ordered = [...shiur.sources].sort(
+    (a, b) => typeRank(typeKey(a.type)) - typeRank(typeKey(b.type)) || a.position - b.position,
+  );
   const idx = ordered.findIndex((s) => s.id === source.id);
   const prev = ordered[idx - 1];
   const next = ordered[idx + 1];
-  const knownSefarim = [...new Set(shiur.sources.map((s) => s.sefer).filter(Boolean))];
+  const vocab = await getSourceVocab(user.id);
 
   return (
     <>
@@ -66,9 +68,7 @@ export default async function SourcePage({ params }: { params: Promise<{ id: str
         </nav>
 
         <header className="mt-6 pb-6">
-          <p className="label">
-            {TYPE_LABELS[source.type].single} · <span className="font-hebrew normal-case tracking-normal">{TYPE_LABELS[source.type].he}</span>
-          </p>
+          <p className="label">Source</p>
           <SourceDetails
             source={{
               id: source.id,
@@ -80,7 +80,7 @@ export default async function SourcePage({ params }: { params: Promise<{ id: str
               daf: source.daf,
               amud: source.amud,
             }}
-            knownSefarim={knownSefarim}
+            vocab={vocab}
           />
         </header>
 

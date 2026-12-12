@@ -156,8 +156,6 @@ export type Sugya = typeof sugyos.$inferSelect;
 
 /* ───────────────────────── Stage 2: sources ───────────────────────── */
 
-export const SOURCE_TYPES = ["rishon", "acharon", "gemara", "other"] as const;
-export type SourceType = (typeof SOURCE_TYPES)[number];
 
 /** A Rishon, Acharon, parallel Gemara or other source from the packet, attached to a shiur day. */
 export const sources = pgTable(
@@ -168,7 +166,7 @@ export const sources = pgTable(
     shiurId: uuid("shiur_id")
       .notNull()
       .references(() => shiurim.id, { onDelete: "cascade" }),
-    type: text("type").$type<SourceType>().notNull(),
+    type: text("type").notNull().default(""), // free text, e.g. ראשון, אחרון, שו״ת, מדרש
     sugyaId: uuid("sugya_id").references(() => sugyos.id, { onDelete: "set null" }), // the topic it belongs to
     sefer: text("sefer").notNull().default(""), // author / sefer, e.g. תוספות, קצות החושן
     dibburHamaschil: text("dibbur_hamaschil").notNull().default(""),

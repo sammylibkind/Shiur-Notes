@@ -4,8 +4,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createSources, prepareUploads, type NewSource } from "@/app/source-actions";
 import { Plus } from "@/components/icons";
-import type { GemaraPassage, Relation, Source, SourceType } from "@/lib/db/schema";
-import { RELATION_LABELS, RELATION_ORDER, SEFER_SUGGESTIONS, TYPE_ORDER } from "@/lib/sources-shared";
+import { TextSuggest } from "@/components/text-suggest";
+import type { SourceVocab } from "@/lib/data";
+import type { GemaraPassage, Relation, Source } from "@/lib/db/schema";
+import { RELATION_LABELS, RELATION_ORDER, SEFER_STARTERS, STARTER_TYPES } from "@/lib/sources-shared";
 import { fileType, makeDisplayCopy, uploadPhoto, type DisplayCopy } from "@/lib/upload-client";
 import { passageTitle, sourceTitle } from "./names";
 import { canScan, Scanner } from "./scanner";
@@ -14,7 +16,7 @@ type Draft = {
   key: string;
   file: File;
   copy: DisplayCopy | null;
-  type: SourceType | "";
+  type: string;
   sefer: string;
   dh: string;
   target: string; // "" | "p:<id>" | "s:<id>"
@@ -27,7 +29,7 @@ export function AddSources({
   shiurId,
   passages,
   sources,
-  knownSefarim,
+  vocab,
   topicId = null,
   label = "Add sources",
 }: {
@@ -36,7 +38,7 @@ export function AddSources({
   shiurId: string;
   passages: GemaraPassage[];
   sources: Source[];
-  knownSefarim: string[];
+  vocab: SourceVocab;
 }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
@@ -106,7 +108,7 @@ export function AddSources({
     setDrafts((cur) => cur.map((d) => (d.key === key ? { ...d, ...patch } : d)));
 
   const editable = combine ? drafts.slice(0, 1) : drafts;
-  const ready = drafts.length > 0 && drafts.every((d) => d.copy) && editable.every((d) => d.type);
+  const ready = drafts.length > 0 && drafts.every((d) => d.copy);
 
   const submit = async () => {
     setBusy(true);
@@ -131,7 +133,7 @@ export function AddSources({
         }),
       );
       const toItem = (d: Draft, images: typeof uploaded): NewSource => ({
-        type: d.type as SourceType,
+        type: d.type.trim(),
         sefer: d.sefer,
         dibburHamaschil: d.dh,
         images,
@@ -251,42 +253,36 @@ export function AddSources({
                 <div key={d.key} className="card flex flex-col gap-4 p-4 sm:flex-row">
                   {!combine && <Thumb d={d} />}
                   <div className="min-w-0 flex-1 space-y-3">
-                    <div>
-                      <span className="label">Type</span>
-                      <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-md border border-line bg-surface p-0.5">
-                        {TYPE_ORDER.map((t) => (
-                          <button
-                            key={t}
-                            type="button"
-                            onClick={() => update(d.key, { type: t })}
-                            aria-pressed={d.type === t}
-                            className={`rounded px-1 py-1.5 text-[13px] transition-colors ${d.type === t ? "bg-ink text-paper" : "text-muted hover:text-ink"}`}
-                          >
-                            <span className="font-hebrew block text-[15px] leading-tight">
-                              {t === "rishon" ? "ראשון" : t === "acharon" ? "אחרון" : t === "gemara" ? "גמרא" : "אחר"}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <label className="block">
+                      <div>
+                        <span className="label">Type of source</span>
+                        <div className="mt-1">
+                          <TextSuggest
+                            ariaLabel="Type of source"
+                            value={d.type}
+                            onChange={(v) => update(d.key, { type: v })}
+                            suggestions={[...vocab.types, ...STARTER_TYPES]}
+                            placeholder="e.g. ראשון, אחרון, שו״ת"
+                            className="field font-hebrew !text-base"
+                            max={idx === 0 ? 6 : 4}
+                            maxLength={100}
+                          />
+                        </div>
+                      </div>
+                      <div>
                         <span className="label">Sefer / author</span>
-                        <input
-                          dir="auto"
-                          list={`sefarim-${idx}`}
-                          value={d.sefer}
-                          onChange={(e) => update(d.key, { sefer: e.target.value })}
-                          placeholder={d.type === "acharon" ? "קצות החושן" : "תוספות"}
-                          className="field mt-1 font-hebrew !text-base"
-                          maxLength={200}
-                        />
-                        <datalist id={`sefarim-${idx}`}>
-                          {[...new Set([...knownSefarim, ...(d.type ? SEFER_SUGGESTIONS[d.type] : [])])].map((s) => (
-                            <option key={s} value={s} />
-                          ))}
-                        </datalist>
-                      </label>
+                        <div className="mt-1">
+                          <TextSuggest
+                            ariaLabel="Sefer or author"
+                            value={d.sefer}
+                            onChange={(v) => update(d.key, { sefer: v })}
+                            suggestions={[...vocab.sefarim, ...SEFER_STARTERS]}
+                            placeholder="Type any sefer"
+                            className="field font-hebrew !text-base"
+                            max={5}
+                          />
+                        </div>
+                      </div>
                       <label className="block">
                         <span className="label">Dibbur hamaschil</span>
                         <input
@@ -361,7 +357,7 @@ export function AddSources({
               {error && <p className="mb-2 text-sm text-danger">{error}</p>}
               {!ready && !busy && (
                 <p className="mb-2 text-xs text-muted">
-                  {drafts.some((d) => !d.copy) ? "Preparing photos…" : "Choose a type for each source."}
+                  Preparing photos…
                 </p>
               )}
               <div className="flex flex-wrap items-center justify-end gap-2">

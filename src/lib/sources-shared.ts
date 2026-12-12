@@ -1,14 +1,5 @@
-/** Labels shared by server and browser code for Stage 2. */
-import type { Relation, SourceType } from "./db/schema";
-
-export const TYPE_LABELS: Record<SourceType, { en: string; he: string; single: string }> = {
-  rishon: { en: "Rishonim", he: "ראשונים", single: "Rishon" },
-  acharon: { en: "Acharonim", he: "אחרונים", single: "Acharon" },
-  gemara: { en: "Parallel Gemaras", he: "גמרות מקבילות", single: "Parallel Gemara" },
-  other: { en: "Other sources", he: "מקורות נוספים", single: "Other" },
-};
-
-export const TYPE_ORDER: SourceType[] = ["rishon", "acharon", "gemara", "other"];
+/** Labels and helpers shared by server and browser code for sources. */
+import type { Relation } from "./db/schema";
 
 /** Read as "<source> <phrase> <target>". */
 export const RELATION_LABELS: Record<Relation, { en: string; he: string }> = {
@@ -33,42 +24,69 @@ export const RELATION_ORDER: Relation[] = [
   "related",
 ];
 
-/** Suggestions only; any text is accepted. */
-export const SEFER_SUGGESTIONS: Record<SourceType, string[]> = {
-  rishon: [
-    "רש״י",
-    "תוספות",
-    "רשב״א",
-    "ריטב״א",
-    "רמב״ן",
-    "ר״ן",
-    "רא״ש",
-    "רי״ף",
-    "רמב״ם",
-    "מאירי",
-    "נמוקי יוסף",
-    "תוספות רי״ד",
-    "רבינו חננאל",
-    "ראב״ד",
-    "רמ״ה",
-    "שיטה מקובצת",
-  ],
-  acharon: [
-    "מהרש״א",
-    "פני יהושע",
-    "רבי עקיבא איגר",
-    "קצות החושן",
-    "נתיבות המשפט",
-    "שערי יושר",
-    "קובץ שיעורים",
-    "חידושי רבי חיים",
-    "אבי עזרי",
-    "אור שמח",
-    "חזון איש",
-    "ברכת שמואל",
-    "קהילות יעקב",
-    "אבני מילואים",
-  ],
-  gemara: ["בבלי", "ירושלמי", "תוספתא"],
-  other: ["שולחן ערוך", "טור", "משנה ברורה", "משנה"],
-};
+/* ───────────── Source type: free text ───────────── */
+
+/** Offered first when you haven't typed anything yet. */
+export const STARTER_TYPES = ["ראשון", "אחרון", "גמרא", "שו״ת", "מדרש", "פוסק"];
+
+/** Spellings that mean the same group, so ראשון / ראשונים / Rishonim sort together. */
+const SYNONYMS: [RegExp, string][] = [
+  [/^(ראשון|ראשונים|rishon|rishonim)$/i, "ראשון"],
+  [/^(אחרון|אחרונים|acharon|acharonim|achron|achronim)$/i, "אחרון"],
+  [/^(גמרא|גמרות|גמרא מקבילה|גמרות מקבילות|gemara|parallel gemara)$/i, "גמרא"],
+];
+
+/** The key sources are grouped by: trimmed, case-insensitive, with known synonyms merged. */
+export function typeKey(type: string): string {
+  const t = type.trim().replace(/\s+/g, " ");
+  for (const [re, key] of SYNONYMS) if (re.test(t)) return key;
+  return t.toLowerCase();
+}
+
+/** Group heading for a type key. */
+export function typeHeading(key: string): string {
+  if (key === "ראשון") return "ראשונים";
+  if (key === "אחרון") return "אחרונים";
+  if (key === "גמרא") return "גמרות";
+  return key || "Other sources";
+}
+
+/** Rishonim, Acharonim and Gemaras come first; anything else follows in the order it was added. */
+export function typeRank(key: string): number {
+  return ["ראשון", "אחרון", "גמרא"].indexOf(key) + 1 || 99;
+}
+
+/** Parallel Gemaras sit on another daf, so they don't get the day's daf by default. */
+export function looksLikeGemara(type: string): boolean {
+  return typeKey(type) === "גמרא" || /ירושלמי|yerushalmi|bavli|בבלי/i.test(type);
+}
+
+/** Starter list for the sefer box, used only to fill in suggestions. Any text is accepted. */
+export const SEFER_STARTERS = [
+  "רש״י",
+  "תוספות",
+  "רשב״א",
+  "ריטב״א",
+  "רמב״ן",
+  "ר״ן",
+  "רא״ש",
+  "רי״ף",
+  "רמב״ם",
+  "מאירי",
+  "נמוקי יוסף",
+  "רבינו חננאל",
+  "שיטה מקובצת",
+  "מהרש״א",
+  "פני יהושע",
+  "רבי עקיבא איגר",
+  "קצות החושן",
+  "נתיבות המשפט",
+  "שערי יושר",
+  "קובץ שיעורים",
+  "חידושי רבי חיים",
+  "אבי עזרי",
+  "אור שמח",
+  "חזון איש",
+  "ברכת שמואל",
+  "אבני מילואים",
+];

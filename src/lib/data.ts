@@ -207,3 +207,25 @@ export async function getSugyaPage(userId: string, sugyaId: string) {
     : [];
   return { sugya, days, passages, linked };
 }
+
+/** What this user has typed before for source types and sefarim, most used first (for suggestions). */
+export async function getSourceVocab(userId: string) {
+  const db = await getDb();
+  const sefarim = await db
+    .select({ v: sources.sefer, n: sql<number>`count(*)::int` })
+    .from(sources)
+    .where(and(eq(sources.userId, userId), ne(sources.sefer, "")))
+    .groupBy(sources.sefer)
+    .orderBy(desc(sql`count(*)`), desc(sql`max(${sources.createdAt})`))
+    .limit(60);
+  const types = await db
+    .select({ v: sources.type, n: sql<number>`count(*)::int` })
+    .from(sources)
+    .where(and(eq(sources.userId, userId), ne(sources.type, "")))
+    .groupBy(sources.type)
+    .orderBy(desc(sql`count(*)`))
+    .limit(30);
+  return { sefarim: sefarim.map((r) => r.v), types: types.map((r) => r.v) };
+}
+
+export type SourceVocab = Awaited<ReturnType<typeof getSourceVocab>>;

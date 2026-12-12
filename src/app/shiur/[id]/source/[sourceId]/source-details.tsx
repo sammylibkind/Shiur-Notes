@@ -2,13 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { updateSource } from "@/app/source-actions";
-import type { SourceType } from "@/lib/db/schema";
+import { TextSuggest } from "@/components/text-suggest";
+import type { SourceVocab } from "@/lib/data";
 import { getMasechta, isValidAmud, MASECHTOS } from "@/lib/masechtos";
-import { SEFER_SUGGESTIONS, TYPE_LABELS, TYPE_ORDER } from "@/lib/sources-shared";
+import { SEFER_STARTERS, STARTER_TYPES } from "@/lib/sources-shared";
 
 type Details = {
   id: string;
-  type: SourceType;
+  type: string;
   sefer: string;
   dibburHamaschil: string;
   reference: string;
@@ -18,7 +19,7 @@ type Details = {
 };
 
 /** Editable title, dibbur hamaschil, type and location. Each field saves when it loses focus. */
-export function SourceDetails({ source, knownSefarim }: { source: Details; knownSefarim: string[] }) {
+export function SourceDetails({ source, vocab }: { source: Details; vocab: SourceVocab }) {
   const [v, setV] = useState(source);
   const [saved, setSaved] = useState(source);
   const [error, setError] = useState<string | null>(null);
@@ -33,8 +34,8 @@ export function SourceDetails({ source, knownSefarim }: { source: Details; known
       } else setError(res.error ?? "Couldn't save.");
     });
 
-  const commitText = (key: "sefer" | "dibburHamaschil" | "reference") => {
-    if (v[key] !== saved[key]) commit({ [key]: v[key] }, { [key]: v[key] });
+  const commitText = (key: "sefer" | "dibburHamaschil" | "reference" | "type", value = v[key]) => {
+    if (value !== saved[key]) commit({ [key]: value }, { [key]: value });
   };
 
   const commitLocation = (next: Details) => {
@@ -49,23 +50,15 @@ export function SourceDetails({ source, knownSefarim }: { source: Details; known
 
   return (
     <div className="mt-2 space-y-3">
-      <input
-        aria-label="Sefer / author"
-        dir="auto"
-        list="sefer-suggestions"
+      <TextSuggest
+        ariaLabel="Sefer / author"
         value={v.sefer}
-        placeholder={TYPE_LABELS[v.type].single}
-        onChange={(e) => setV({ ...v, sefer: e.target.value })}
-        onBlur={() => commitText("sefer")}
-        onKeyDown={blurOnEnter}
+        onChange={(sefer) => setV({ ...v, sefer })}
+        onCommit={(sefer) => commitText("sefer", sefer)}
+        suggestions={[...vocab.sefarim, ...SEFER_STARTERS]}
+        placeholder="Sefer / author"
         className="font-hebrew w-full bg-transparent text-4xl leading-tight outline-none placeholder:text-faint"
-        maxLength={200}
       />
-      <datalist id="sefer-suggestions">
-        {[...new Set([...knownSefarim, ...SEFER_SUGGESTIONS[v.type]])].map((s) => (
-          <option key={s} value={s} />
-        ))}
-      </datalist>
       <label className="flex items-baseline gap-2" dir="rtl">
         <span className="font-hebrew shrink-0 text-lg text-muted">ד״ה</span>
         <input
@@ -82,25 +75,22 @@ export function SourceDetails({ source, knownSefarim }: { source: Details; known
       </label>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 pt-1 text-sm text-muted">
-        <label className="flex items-center gap-2">
-          <span>Type</span>
-          <select
-            value={v.type}
-            onChange={(e) => {
-              const type = e.target.value as SourceType;
-              setV({ ...v, type });
-              commit({ type }, { type });
-            }}
-            className="rounded border border-line bg-surface px-2 py-1 text-ink"
-          >
-            {TYPE_ORDER.map((t) => (
-              <option key={t} value={t}>
-                {TYPE_LABELS[t].single}
-              </option>
-            ))}
-          </select>
-        </label>
-
+        <div className="flex items-start gap-2">
+          <span className="pt-1">Type</span>
+          <div className="w-44">
+            <TextSuggest
+              ariaLabel="Type of source"
+              value={v.type}
+              onChange={(type) => setV({ ...v, type })}
+              onCommit={(type) => commitText("type", type)}
+              suggestions={[...vocab.types, ...STARTER_TYPES]}
+              placeholder="e.g. ראשון"
+              className="font-hebrew w-full rounded border border-line bg-surface px-2 py-1 text-ink"
+              max={4}
+              maxLength={100}
+            />
+          </div>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <span>On</span>
           <select

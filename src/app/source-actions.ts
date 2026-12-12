@@ -6,7 +6,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getDb, schema } from "@/lib/db";
-import { RELATIONS, SOURCE_TYPES, type Relation, type SourceType } from "@/lib/db/schema";
+import { RELATIONS, type Relation } from "@/lib/db/schema";
+import { looksLikeGemara, typeKey } from "@/lib/sources-shared";
 import { isValidAmud } from "@/lib/masechtos";
 import { createUploadTarget, ownsPath, removeFiles, type UploadTarget } from "@/lib/storage";
 
@@ -123,7 +124,7 @@ function validImages(userId: string, shiurId: string, images: UploadedImage[]) {
 /* ───────────── Sources ───────────── */
 
 export type NewSource = {
-  type: SourceType;
+  type: string;
   sefer: string;
   dibburHamaschil: string;
   images: UploadedImage[];
@@ -143,7 +144,7 @@ export async function createSources(
   if (sugyaId === undefined) return { ok: false, error: "That topic isn't on this day." };
   if (items.length === 0 || items.length > 40) return { ok: false, error: "Nothing to add." };
   for (const it of items) {
-    if (!SOURCE_TYPES.includes(it.type)) return { ok: false, error: "Choose a type for every source." };
+    if (typeof it.type !== "string" || it.type.length > 100) return { ok: false, error: "That type of source is too long." };
     if (!validImages(user.id, shiurId, it.images)) return { ok: false, error: "An upload didn't match this shiur." };
     if (it.connect && !RELATIONS.includes(it.connect.relation)) return { ok: false, error: "Unknown connection type." };
   }
@@ -169,24 +170,25 @@ export async function createSources(
 
   const ids: string[] = [];
   await db.transaction(async (tx) => {
+    // Positions count within each group of the same type (ראשון / ראשונים count as one group).
     const positions = new Map<string, number>();
     const existing = await tx
-      .select({ type: sources.type, pos: max(sources.position) })
+      .select({ type: sources.type, pos: sources.position })
       .from(sources)
-      .where(eq(sources.shiurId, shiurId))
-      .groupBy(sources.type);
-    for (const e of existing) positions.set(e.type, e.pos ?? -1);
+      .where(eq(sources.shiurId, shiurId));
+    for (const e of existing) positions.set(typeKey(e.type), Math.max(positions.get(typeKey(e.type)) ?? -1, e.pos));
 
     for (const it of items) {
-      const pos = (positions.get(it.type) ?? -1) + 1;
-      positions.set(it.type, pos);
-      const onDaf = it.type === "rishon" || it.type === "acharon";
+      const key = typeKey(it.type);
+      const pos = (positions.get(key) ?? -1) + 1;
+      positions.set(key, pos);
+      const onDaf = !looksLikeGemara(it.type);
       const [row] = await tx
         .insert(sources)
         .values({
           userId: user.id,
           shiurId,
-          type: it.type,
+          type: clip(it.type, 100),
           sugyaId,
           sefer: clip(it.sefer, 200),
           dibburHamaschil: clip(it.dibburHamaschil, 300),
@@ -276,7 +278,7 @@ export async function deleteSourceImage(imageId: string): Promise<{ ok: boolean 
 export async function updateSource(
   id: string,
   patch: {
-    type?: SourceType;
+    type?: string;
     sefer?: string;
     dibburHamaschil?: string;
     reference?: string;
@@ -294,16 +296,18 @@ export async function updateSource(
     set.sugyaId = sugyaId;
   }
   if (patch.type !== undefined) {
-    if (!SOURCE_TYPES.includes(patch.type)) return { ok: false, error: "Unknown type." };
-    if (patch.type !== src.type) {
+    const type = clip(patch.type, 100);
+    if (typeKey(type) !== typeKey(src.type)) {
+      // Moving to another group: place it at the end of that group.
       const db = await getDb();
-      const [{ value }] = await db
-        .select({ value: max(sources.position) })
+      const all = await db
+        .select({ type: sources.type, pos: sources.position })
         .from(sources)
-        .where(and(eq(sources.shiurId, src.shiurId), eq(sources.type, patch.type)));
-      set.type = patch.type;
-      set.position = (value ?? -1) + 1;
+        .where(eq(sources.shiurId, src.shiurId));
+      const end = all.filter((x) => typeKey(x.type) === typeKey(type)).reduce((m, x) => Math.max(m, x.pos), -1);
+      set.position = end + 1;
     }
+    set.type = type;
   }
   if (patch.sefer !== undefined) set.sefer = clip(patch.sefer, 200);
   if (patch.dibburHamaschil !== undefined) set.dibburHamaschil = clip(patch.dibburHamaschil, 300);
@@ -341,11 +345,13 @@ export async function moveSource(id: string, dir: -1 | 1): Promise<{ ok: boolean
   const src = await ownSource(user.id, id);
   if (!src) return { ok: false };
   const db = await getDb();
-  const group = await db
-    .select({ id: sources.id, position: sources.position })
-    .from(sources)
-    .where(and(eq(sources.shiurId, src.shiurId), eq(sources.type, src.type), eq(sources.userId, user.id)))
-    .orderBy(asc(sources.position), asc(sources.createdAt));
+  const group = (
+    await db
+      .select({ id: sources.id, position: sources.position, type: sources.type })
+      .from(sources)
+      .where(and(eq(sources.shiurId, src.shiurId), eq(sources.userId, user.id)))
+      .orderBy(asc(sources.position), asc(sources.createdAt))
+  ).filter((g) => typeKey(g.type) === typeKey(src.type));
   const i = group.findIndex((g) => g.id === id);
   const j = i + dir;
   if (i < 0 || j < 0 || j >= group.length) return { ok: false };

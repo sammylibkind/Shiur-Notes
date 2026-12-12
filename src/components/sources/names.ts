@@ -1,10 +1,9 @@
 import type { GemaraPassage, Source } from "@/lib/db/schema";
 import { dafLabelHe, getMasechta } from "@/lib/masechtos";
-import { TYPE_LABELS } from "@/lib/sources-shared";
 import { COMMENTARIES } from "@/lib/gemara-shared";
 
 export function sourceTitle(s: Pick<Source, "sefer" | "type">): string {
-  return s.sefer.trim() || TYPE_LABELS[s.type].single;
+  return s.sefer.trim() || s.type.trim() || "Source";
 }
 
 /** Location is left out when it's the same daf as the shiur day (`day`), since it would repeat on every card. */

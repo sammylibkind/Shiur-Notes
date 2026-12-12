@@ -57,6 +57,13 @@
       "when": 1797021816124,
       "tag": "0007_topic_notes_and_source_topics",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797117031170,
+      "tag": "0008_free_text_source_type",
+      "breakpoints": true
     }
   ]
 }

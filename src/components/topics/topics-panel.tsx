@@ -18,11 +18,11 @@ import { AddSources } from "@/components/sources/add-sources";
 import { Lightbox } from "@/components/sources/lightbox";
 import { passageKindLabel, passageTitle, sourceSubtitle, sourceTitle } from "@/components/sources/names";
 import { SugyaMap } from "@/components/sources/sugya-map";
-import type { DaySugya, SourceWithImages } from "@/lib/data";
+import type { DaySugya, SourceVocab, SourceWithImages } from "@/lib/data";
 import type { Connection, GemaraPassage } from "@/lib/db/schema";
 import { formatDate } from "@/lib/format";
 import { dafLabelHe } from "@/lib/masechtos";
-import { RELATION_LABELS, TYPE_LABELS, TYPE_ORDER } from "@/lib/sources-shared";
+import { RELATION_LABELS, typeHeading, typeKey, typeRank } from "@/lib/sources-shared";
 
 type Day = { masechta: string; daf: number; amud: string };
 
@@ -62,7 +62,9 @@ export function TopicsPanel({
   passages,
   sources,
   connections,
+  vocab,
 }: {
+  vocab: SourceVocab;
   shiurId: string;
   day: Day;
   topics: DaySugya[];
@@ -74,8 +76,7 @@ export function TopicsPanel({
   const ids = new Set(topics.map((t) => t.sugyaId));
   const loosePassages = passages.filter((p) => !p.sugyaId || !ids.has(p.sugyaId));
   const looseSources = sources.filter((s) => !s.sugyaId || !ids.has(s.sugyaId));
-  const knownSefarim = [...new Set(sources.map((s) => s.sefer).filter(Boolean))];
-  const common = { shiurId, day, topics, passages, sources, connections, knownSefarim };
+  const common = { shiurId, day, topics, passages, sources, connections, vocab };
 
   return (
     <div className="space-y-3">
@@ -113,7 +114,7 @@ function TopicCard({
   passages,
   sources,
   connections,
-  knownSefarim,
+  vocab,
   myPassages,
   mySources,
 }: {
@@ -126,7 +127,7 @@ function TopicCard({
   passages: GemaraPassage[];
   sources: SourceWithImages[];
   connections: Connection[];
-  knownSefarim: string[];
+  vocab: SourceVocab;
   myPassages: GemaraPassage[];
   mySources: SourceWithImages[];
 }) {
@@ -263,41 +264,36 @@ function TopicCard({
                 shiurId={shiurId}
                 passages={passages}
                 sources={sources}
-                knownSefarim={knownSefarim}
+                vocab={vocab}
                 topicId={topic?.sugyaId ?? null}
                 label="Add photos"
               />
             </div>
             {mySources.length ? (
               <div className="space-y-5">
-                {TYPE_ORDER.map((type) => {
-                  const list = mySources.filter((s) => s.type === type);
-                  if (!list.length) return null;
-                  return (
-                    <div key={type}>
-                      <p className="mb-1.5 flex items-baseline gap-2">
-                        <span className="font-hebrew text-base">{TYPE_LABELS[type].he}</span>
-                        <span className="text-[11px] uppercase tracking-[0.08em] text-faint">{TYPE_LABELS[type].en}</span>
-                      </p>
-                      <ol className="space-y-2">
-                        {list.map((s, i) => (
-                          <SourceItem
-                            key={s.id}
-                            s={s}
-                            shiurId={shiurId}
-                            day={day}
-                            topics={topics}
-                            passages={passages}
-                            sources={sources}
-                            connections={connections}
-                            first={i === 0}
-                            last={i === list.length - 1}
-                          />
-                        ))}
-                      </ol>
-                    </div>
-                  );
-                })}
+                {groupByType(mySources).map(({ key, list }) => (
+                  <div key={key || "none"}>
+                    <p className="font-hebrew mb-1.5 text-base" dir="auto">
+                      {typeHeading(key)}
+                    </p>
+                    <ol className="space-y-2">
+                      {list.map((s, i) => (
+                        <SourceItem
+                          key={s.id}
+                          s={s}
+                          shiurId={shiurId}
+                          day={day}
+                          topics={topics}
+                          passages={passages}
+                          sources={sources}
+                          connections={connections}
+                          first={i === 0}
+                          last={i === list.length - 1}
+                        />
+                      ))}
+                    </ol>
+                  </div>
+                ))}
               </div>
             ) : (
               <p className="text-sm text-faint">No sources yet. Add photos from the packet.</p>
@@ -320,6 +316,18 @@ function TopicCard({
       )}
     </section>
   );
+}
+
+/** Sources grouped by their type as typed (ראשון and ראשונים together), Rishonim and Acharonim first. */
+function groupByType(list: SourceWithImages[]) {
+  const groups = new Map<string, SourceWithImages[]>();
+  for (const s of list) {
+    const k = typeKey(s.type);
+    groups.set(k, [...(groups.get(k) ?? []), s]);
+  }
+  return [...groups.entries()]
+    .map(([key, items], i) => ({ key, list: items, order: typeRank(key) * 1000 + i }))
+    .sort((a, b) => (a.key === "" ? 1 : 0) - (b.key === "" ? 1 : 0) || a.order - b.order);
 }
 
 /* ───────────────────────── Source with its photo ───────────────────────── */
