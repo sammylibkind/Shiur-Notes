@@ -52,9 +52,18 @@ export function AddSources({
 
   const [scanning, setScanning] = useState(false);
   const [scanOk, setScanOk] = useState(false);
-  useEffect(() => setScanOk(canScan()), []);
+  const [touch, setTouch] = useState(false);
+  const camera = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    setScanOk(canScan());
+    setTouch(window.matchMedia("(pointer: coarse)").matches);
+  }, []);
 
-  const onPick = async (files: FileList | File[] | null) => {
+  /**
+   * Adds photos to the sheet. `append` keeps what's already there (taking several
+   * photos one after another on a phone).
+   */
+  const onPick = async (files: FileList | File[] | null, append = false) => {
     if (!files?.length) return;
     const list = Array.from(files).slice(0, 40);
     const fresh: Draft[] = list.map((file, i) => ({
@@ -69,8 +78,11 @@ export function AddSources({
       status: "ready",
     }));
     setError(null);
-    setCombine(false);
-    setDrafts(fresh);
+    if (append) setDrafts((cur) => [...cur, ...fresh]);
+    else {
+      setCombine(false);
+      setDrafts(fresh);
+    }
     for (const d of fresh) {
       try {
         const copy = await makeDisplayCopy(d.file);
@@ -81,6 +93,7 @@ export function AddSources({
       }
     }
     if (input.current) input.current.value = "";
+    if (camera.current) camera.current.value = "";
   };
 
   const close = () => {
@@ -163,14 +176,29 @@ export function AddSources({
         aria-label="Choose photos"
       />
       {error && drafts.length === 0 && <span className="text-sm text-danger">{error}</span>}
+      {/* Opens the phone's camera directly; photos taken this way go only into the app, not the camera roll. */}
+      <input
+        ref={camera}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => onPick(e.target.files, drafts.length > 0)}
+        aria-label="Take a photo"
+      />
       <span className="inline-flex gap-2">
-        {scanOk && (
+        {touch && (
+          <button type="button" className="btn-ghost !py-1.5" onClick={() => camera.current?.click()}>
+            <CameraIcon /> Take photo
+          </button>
+        )}
+        {scanOk && !touch && (
           <button type="button" className="btn-ghost !py-1.5" onClick={() => setScanning(true)} title="Scan pages with the camera">
             <CameraIcon /> Scan
           </button>
         )}
         <button type="button" className="btn-ghost !py-1.5" onClick={() => input.current?.click()}>
-          <Plus /> {label}
+          <Plus /> {touch ? "Library" : label}
         </button>
       </span>
       {scanning && (
@@ -336,7 +364,12 @@ export function AddSources({
                   {drafts.some((d) => !d.copy) ? "Preparing photos…" : "Choose a type for each source."}
                 </p>
               )}
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {touch && (
+                  <button className="btn-ghost mr-auto" onClick={() => camera.current?.click()} disabled={busy}>
+                    <CameraIcon /> Take another
+                  </button>
+                )}
                 <button className="btn-primary" onClick={submit} disabled={!ready || busy}>
                   {busy ? "Uploading…" : combine || drafts.length === 1 ? "Add source" : `Add ${drafts.length} sources`}
                 </button>
