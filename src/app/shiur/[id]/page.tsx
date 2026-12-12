@@ -81,7 +81,7 @@ export default async function ShiurPage({ params }: { params: Promise<{ id: stri
           id="gemara"
           title="Gemara"
           hint={
-            <span className="font-hebrew">
+            <span className="font-hebrew" dir="rtl">
               {m?.he} {dafRangeHe(shiur.daf, shiur.amud, shiur.endDaf, shiur.endAmud)}
             </span>
           }

@@ -75,7 +75,8 @@ export function GemaraWorkspace({
   const [showComm, setShowComm] = useState(true);
   const [comm, setComm] = useState<Partial<Record<CommentaryKind, CommentaryText>>>({});
   const [commError, setCommError] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [expanded, setExpanded] = useState<Set<number>>(new Set()); // lines whose Rashi is open (phone)
+  const [tosOpen, setTosOpen] = useState<Set<number>>(new Set()); // lines whose Tosafos is open (closed by default)
   const [anchor, setAnchor] = useState<Sel | null>(null);
   const [end, setEnd] = useState<Sel | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -123,6 +124,7 @@ export function GemaraWorkspace({
       setAnchor(null);
       setEnd(null);
       setExpanded(new Set());
+      setTosOpen(new Set());
       const hit = textCache.current.get(locKey(next));
       if (hit) {
         setText(hit);
@@ -255,7 +257,8 @@ export function GemaraWorkspace({
       writePref("reader:commentary", true);
     }
     if (locKey(target) !== locKey(loc)) await load(target);
-    if (p.textKind !== "gemara") setExpanded((s) => new Set(s).add(p.startSegment));
+    if (p.textKind === "rashi") setExpanded((s) => new Set(s).add(p.startSegment));
+    if (p.textKind === "tosafot") setTosOpen((s) => new Set(s).add(p.startSegment));
     setFocusId(p.id);
     setTimeout(() => {
       const sel =
@@ -326,13 +329,19 @@ export function GemaraWorkspace({
     setEnd({ ...anchor, w: wholeComment - 1 });
   };
 
-  const toggleRow = (si: number) =>
-    setExpanded((s) => {
+  const toggleIn = (set: React.Dispatch<React.SetStateAction<Set<number>>>, si: number) =>
+    set((s) => {
       const n = new Set(s);
       if (n.has(si)) n.delete(si);
       else n.add(si);
       return n;
     });
+
+  /** Lines whose Tosafos holds one of your highlights, so the closed button can show a dot. */
+  const tosHighlighted = useMemo(
+    () => new Set(here.filter((p) => p.textKind === "tosafot").map((p) => p.startSegment)),
+    [here],
+  );
 
   return (
     <div>
@@ -425,20 +434,38 @@ export function GemaraWorkspace({
                   {words.map((seg, si) => {
                     const rashi = commentsFor("rashi", si);
                     const tos = commentsFor("tosafot", si);
-                    const open = expanded.has(si);
-                    const column = (k: CommentaryKind, list: { text: string; dh: number }[], lgOrder: string) => (
-                      <div className={`${open ? "block" : "hidden"} min-w-0 lg:block ${lgOrder}`}>
-                        {list.length > 0 && (
-                          <div className="mt-2 border-r-2 border-line pr-3 lg:mt-1.5 lg:border-0 lg:pr-0">
-                            <span className="comm-label lg:hidden">{COMMENTARIES[k].he}</span>
-                            {list.map((c, ci) => (
-                              <p key={ci} className="comm">
-                                {renderWords(commWords[k]?.[si]?.[ci] ?? [], { k, s: si, c: ci }, c.dh)}
-                              </p>
-                            ))}
-                          </div>
-                        )}
+                    const rOpen = expanded.has(si);
+                    const tOpen = tosOpen.has(si);
+                    const comments = (k: CommentaryKind, list: { text: string; dh: number }[]) => (
+                      <div className="mt-2 border-r-2 border-line pr-3 lg:mt-1.5 lg:border-0 lg:pr-0">
+                        <span className="comm-label lg:hidden">{COMMENTARIES[k].he}</span>
+                        {list.map((c, ci) => (
+                          <p key={ci} className="comm">
+                            {renderWords(commWords[k]?.[si]?.[ci] ?? [], { k, s: si, c: ci }, c.dh)}
+                          </p>
+                        ))}
                       </div>
+                    );
+                    const toggle = (k: CommentaryKind, open: boolean, count: number, display = "inline-flex") => (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleIn(k === "rashi" ? setExpanded : setTosOpen, si);
+                        }}
+                        aria-expanded={open}
+                        aria-label={`${open ? "Hide" : "Show"} ${COMMENTARIES[k].en} on line ${si + 1}`}
+                        className={`font-hebrew ${display} items-center gap-1 rounded border px-1.5 py-0.5 text-[13px] transition-colors ${
+                          open ? "border-line-strong bg-paper text-ink" : "border-line text-muted hover:border-line-strong hover:text-ink"
+                        }`}
+                      >
+                        {k === "rashi" ? "רש״י" : "תוס׳"}
+                        {count > 1 ? ` ${count}` : ""}
+                        {k === "tosafot" && tosHighlighted.has(si) && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-mark-strong" aria-label="has your highlight" />
+                        )}
+                        <ChevronDown className={`h-3 w-3 transition-transform ${open ? "rotate-180" : ""}`} />
+                      </button>
                     );
                     return (
                       <div
@@ -449,23 +476,22 @@ export function GemaraWorkspace({
                           <span className="seg-num">{hebrewNumeral(si + 1)}</span>
                           {renderWords(seg, { k: "gemara", s: si, c: -1 })}
                         </div>
+                        {/* Phone: one button per commentary under the line */}
                         {(rashi.length > 0 || tos.length > 0) && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleRow(si);
-                            }}
-                            className="font-hebrew mt-1 inline-flex items-center gap-2 rounded px-1.5 py-0.5 text-[13px] text-muted hover:bg-paper hover:text-ink lg:hidden"
-                            aria-expanded={open}
-                          >
-                            {rashi.length > 0 && <span>רש״י{rashi.length > 1 ? ` (${rashi.length})` : ""}</span>}
-                            {tos.length > 0 && <span>תוס׳{tos.length > 1 ? ` (${tos.length})` : ""}</span>}
-                            <ChevronDown className={`h-3 w-3 transition-transform ${open ? "rotate-180" : ""}`} />
-                          </button>
+                          <div className="mt-1 flex gap-2 lg:hidden">
+                            {rashi.length > 0 && toggle("rashi", rOpen, rashi.length)}
+                            {tos.length > 0 && toggle("tosafot", tOpen, tos.length)}
+                          </div>
                         )}
-                        {column("rashi", rashi, "lg:order-1")}
-                        {column("tosafot", tos, "lg:order-3")}
+                        {/* Rashi: always beside the Gemara on a computer; opened per line on a phone */}
+                        <div className={`${rOpen ? "block" : "hidden"} min-w-0 lg:order-1 lg:block`}>
+                          {rashi.length > 0 && comments("rashi", rashi)}
+                        </div>
+                        {/* Tosafos: closed by default everywhere, opened per line */}
+                        <div className={`${tOpen ? "block" : "hidden"} min-w-0 lg:order-3 lg:block`}>
+                          {tos.length > 0 && toggle("tosafot", tOpen, tos.length, "hidden lg:mt-1 lg:inline-flex")}
+                          {tos.length > 0 && tOpen && comments("tosafot", tos)}
+                        </div>
                       </div>
                     );
                   })}

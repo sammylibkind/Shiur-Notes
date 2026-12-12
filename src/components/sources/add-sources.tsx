@@ -8,6 +8,7 @@ import type { GemaraPassage, Relation, Source, SourceType } from "@/lib/db/schem
 import { RELATION_LABELS, RELATION_ORDER, SEFER_SUGGESTIONS, TYPE_ORDER } from "@/lib/sources-shared";
 import { fileType, makeDisplayCopy, uploadPhoto, type DisplayCopy } from "@/lib/upload-client";
 import { passageTitle, sourceTitle } from "./names";
+import { canScan, Scanner } from "./scanner";
 
 type Draft = {
   key: string;
@@ -49,7 +50,11 @@ export function AddSources({
   const primary = inTopic.find((p) => p.isPrimary) ?? inTopic[0] ?? passages.find((p) => p.isPrimary) ?? passages[0];
   const defaultTarget = primary ? `p:${primary.id}` : "";
 
-  const onPick = async (files: FileList | null) => {
+  const [scanning, setScanning] = useState(false);
+  const [scanOk, setScanOk] = useState(false);
+  useEffect(() => setScanOk(canScan()), []);
+
+  const onPick = async (files: FileList | File[] | null) => {
     if (!files?.length) return;
     const list = Array.from(files).slice(0, 40);
     const fresh: Draft[] = list.map((file, i) => ({
@@ -158,9 +163,25 @@ export function AddSources({
         aria-label="Choose photos"
       />
       {error && drafts.length === 0 && <span className="text-sm text-danger">{error}</span>}
-      <button type="button" className="btn-ghost !py-1.5" onClick={() => input.current?.click()}>
-        <Plus /> {label}
-      </button>
+      <span className="inline-flex gap-2">
+        {scanOk && (
+          <button type="button" className="btn-ghost !py-1.5" onClick={() => setScanning(true)} title="Scan pages with the camera">
+            <CameraIcon /> Scan
+          </button>
+        )}
+        <button type="button" className="btn-ghost !py-1.5" onClick={() => input.current?.click()}>
+          <Plus /> {label}
+        </button>
+      </span>
+      {scanning && (
+        <Scanner
+          onClose={() => setScanning(false)}
+          onDone={(files) => {
+            setScanning(false);
+            if (files.length) onPick(files);
+          }}
+        />
+      )}
 
       {drafts.length > 0 && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/30 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="Add sources">
@@ -348,5 +369,14 @@ function Thumb({ d, small = false }: { d: Draft; small?: boolean }) {
         </span>
       )}
     </div>
+  );
+}
+
+function CameraIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className="h-4 w-4" aria-hidden>
+      <path d="M2.5 5.5h2.2l1.1-1.6h4.4l1.1 1.6h2.2v7h-11z" strokeLinejoin="round" />
+      <circle cx="8" cy="9" r="2.2" />
+    </svg>
   );
 }
