@@ -8,7 +8,6 @@ import { requireUser } from "@/lib/auth";
 import { getSourcePage, getSourceVocab } from "@/lib/data";
 import { formatDate } from "@/lib/format";
 import { dafLabelHe, getMasechta } from "@/lib/masechtos";
-import { typeKey, typeRank } from "@/lib/sources-shared";
 import { NotesEditor } from "../../notes-editor";
 import { ConnectionsEditor } from "./connections-editor";
 import { SourceDetails } from "./source-details";
@@ -25,8 +24,11 @@ export default async function SourcePage({ params }: { params: Promise<{ id: str
   const m = getMasechta(shiur.masechta);
 
   // Previous / next source in the day's reading order (by type group, then position).
+  // Same order as on the day page: by topic, then the order you arranged them in.
+  const topicOrder = new Map(shiur.sugyos.map((t, i) => [t.sugyaId, i]));
   const ordered = [...shiur.sources].sort(
-    (a, b) => typeRank(typeKey(a.type)) - typeRank(typeKey(b.type)) || a.position - b.position,
+    (a, b) =>
+      (topicOrder.get(a.sugyaId ?? "") ?? 999) - (topicOrder.get(b.sugyaId ?? "") ?? 999) || a.position - b.position,
   );
   const idx = ordered.findIndex((s) => s.id === source.id);
   const prev = ordered[idx - 1];

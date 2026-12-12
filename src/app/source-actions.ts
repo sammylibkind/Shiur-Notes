@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getDb, schema } from "@/lib/db";
 import { RELATIONS, type Relation } from "@/lib/db/schema";
-import { looksLikeGemara, typeKey } from "@/lib/sources-shared";
+import { looksLikeGemara } from "@/lib/sources-shared";
 import { isValidAmud } from "@/lib/masechtos";
 import { createUploadTarget, ownsPath, removeFiles, type UploadTarget } from "@/lib/storage";
 
@@ -170,18 +170,12 @@ export async function createSources(
 
   const ids: string[] = [];
   await db.transaction(async (tx) => {
-    // Positions count within each group of the same type (ראשון / ראשונים count as one group).
-    const positions = new Map<string, number>();
-    const existing = await tx
-      .select({ type: sources.type, pos: sources.position })
-      .from(sources)
-      .where(eq(sources.shiurId, shiurId));
-    for (const e of existing) positions.set(typeKey(e.type), Math.max(positions.get(typeKey(e.type)) ?? -1, e.pos));
+    // One manual order for the day's sources; new ones go to the end.
+    const existing = await tx.select({ pos: sources.position }).from(sources).where(eq(sources.shiurId, shiurId));
+    let next = existing.reduce((m, e) => Math.max(m, e.pos), -1) + 1;
 
     for (const it of items) {
-      const key = typeKey(it.type);
-      const pos = (positions.get(key) ?? -1) + 1;
-      positions.set(key, pos);
+      const pos = next++;
       const onDaf = !looksLikeGemara(it.type);
       const [row] = await tx
         .insert(sources)
@@ -293,22 +287,14 @@ export async function updateSource(
   if (patch.topicId !== undefined) {
     const sugyaId = await topicOnDay(user.id, src.shiurId, patch.topicId);
     if (sugyaId === undefined) return { ok: false, error: "That topic isn't on this day." };
+    if (sugyaId !== src.sugyaId) {
+      const db = await getDb();
+      const all = await db.select({ pos: sources.position }).from(sources).where(eq(sources.shiurId, src.shiurId));
+      set.position = all.reduce((m, e) => Math.max(m, e.pos), -1) + 1; // end of the new topic
+    }
     set.sugyaId = sugyaId;
   }
-  if (patch.type !== undefined) {
-    const type = clip(patch.type, 100);
-    if (typeKey(type) !== typeKey(src.type)) {
-      // Moving to another group: place it at the end of that group.
-      const db = await getDb();
-      const all = await db
-        .select({ type: sources.type, pos: sources.position })
-        .from(sources)
-        .where(eq(sources.shiurId, src.shiurId));
-      const end = all.filter((x) => typeKey(x.type) === typeKey(type)).reduce((m, x) => Math.max(m, x.pos), -1);
-      set.position = end + 1;
-    }
-    set.type = type;
-  }
+  if (patch.type !== undefined) set.type = clip(patch.type, 100);
   if (patch.sefer !== undefined) set.sefer = clip(patch.sefer, 200);
   if (patch.dibburHamaschil !== undefined) set.dibburHamaschil = clip(patch.dibburHamaschil, 300);
   if (patch.reference !== undefined) set.reference = clip(patch.reference, 200);
@@ -339,7 +325,7 @@ export async function saveSourceNotes(id: string, notes: string): Promise<{ ok: 
   return res.length ? { ok: true, savedAt: now.toISOString() } : { ok: false };
 }
 
-/** Move a source up or down within its type group on the day. */
+/** Move a source up or down among the sources of its topic (the order is up to you). */
 export async function moveSource(id: string, dir: -1 | 1): Promise<{ ok: boolean }> {
   const user = await requireUser();
   const src = await ownSource(user.id, id);
@@ -347,11 +333,11 @@ export async function moveSource(id: string, dir: -1 | 1): Promise<{ ok: boolean
   const db = await getDb();
   const group = (
     await db
-      .select({ id: sources.id, position: sources.position, type: sources.type })
+      .select({ id: sources.id, position: sources.position, sugyaId: sources.sugyaId })
       .from(sources)
       .where(and(eq(sources.shiurId, src.shiurId), eq(sources.userId, user.id)))
       .orderBy(asc(sources.position), asc(sources.createdAt))
-  ).filter((g) => typeKey(g.type) === typeKey(src.type));
+  ).filter((g) => g.sugyaId === src.sugyaId);
   const i = group.findIndex((g) => g.id === id);
   const j = i + dir;
   if (i < 0 || j < 0 || j >= group.length) return { ok: false };

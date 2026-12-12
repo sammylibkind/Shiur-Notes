@@ -36,24 +36,11 @@ const SYNONYMS: [RegExp, string][] = [
   [/^(גמרא|גמרות|גמרא מקבילה|גמרות מקבילות|gemara|parallel gemara)$/i, "גמרא"],
 ];
 
-/** The key sources are grouped by: trimmed, case-insensitive, with known synonyms merged. */
+/** A normalized form of a typed source type (trimmed, case-insensitive, synonyms merged). */
 export function typeKey(type: string): string {
   const t = type.trim().replace(/\s+/g, " ");
   for (const [re, key] of SYNONYMS) if (re.test(t)) return key;
   return t.toLowerCase();
-}
-
-/** Group heading for a type key. */
-export function typeHeading(key: string): string {
-  if (key === "ראשון") return "ראשונים";
-  if (key === "אחרון") return "אחרונים";
-  if (key === "גמרא") return "גמרות";
-  return key || "Other sources";
-}
-
-/** Rishonim, Acharonim and Gemaras come first; anything else follows in the order it was added. */
-export function typeRank(key: string): number {
-  return ["ראשון", "אחרון", "גמרא"].indexOf(key) + 1 || 99;
 }
 
 /** Parallel Gemaras sit on another daf, so they don't get the day's daf by default. */

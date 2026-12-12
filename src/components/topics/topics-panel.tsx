@@ -22,7 +22,7 @@ import type { DaySugya, SourceVocab, SourceWithImages } from "@/lib/data";
 import type { Connection, GemaraPassage } from "@/lib/db/schema";
 import { formatDate } from "@/lib/format";
 import { dafLabelHe } from "@/lib/masechtos";
-import { RELATION_LABELS, typeHeading, typeKey, typeRank } from "@/lib/sources-shared";
+import { RELATION_LABELS } from "@/lib/sources-shared";
 
 type Day = { masechta: string; daf: number; amud: string };
 
@@ -270,30 +270,23 @@ function TopicCard({
               />
             </div>
             {mySources.length ? (
-              <div className="space-y-5">
-                {groupByType(mySources).map(({ key, list }) => (
-                  <div key={key || "none"}>
-                    <p className="font-hebrew mb-1.5 text-base" dir="auto">
-                      {typeHeading(key)}
-                    </p>
-                    <ol className="space-y-2">
-                      {list.map((s, i) => (
-                        <SourceItem
-                          key={s.id}
-                          s={s}
-                          shiurId={shiurId}
-                          day={day}
-                          topics={topics}
-                          passages={passages}
-                          sources={sources}
-                          connections={connections}
-                          first={i === 0}
-                          last={i === list.length - 1}
-                        />
-                      ))}
-                    </ol>
-                  </div>
-                ))}
+              <div>
+                <ol className="space-y-2">
+                  {mySources.map((s, i) => (
+                    <SourceItem
+                      key={s.id}
+                      s={s}
+                      shiurId={shiurId}
+                      day={day}
+                      topics={topics}
+                      passages={passages}
+                      sources={sources}
+                      connections={connections}
+                      first={i === 0}
+                      last={i === mySources.length - 1}
+                    />
+                  ))}
+                </ol>
               </div>
             ) : (
               <p className="text-sm text-faint">No sources yet. Add photos from the packet.</p>
@@ -316,18 +309,6 @@ function TopicCard({
       )}
     </section>
   );
-}
-
-/** Sources grouped by their type as typed (ראשון and ראשונים together), Rishonim and Acharonim first. */
-function groupByType(list: SourceWithImages[]) {
-  const groups = new Map<string, SourceWithImages[]>();
-  for (const s of list) {
-    const k = typeKey(s.type);
-    groups.set(k, [...(groups.get(k) ?? []), s]);
-  }
-  return [...groups.entries()]
-    .map(([key, items], i) => ({ key, list: items, order: typeRank(key) * 1000 + i }))
-    .sort((a, b) => (a.key === "" ? 1 : 0) - (b.key === "" ? 1 : 0) || a.order - b.order);
 }
 
 /* ───────────────────────── Source with its photo ───────────────────────── */
@@ -381,8 +362,11 @@ function SourceItem({
             )}
           </span>
           <span className="min-w-0 flex-1 py-2.5 pr-1">
-            <span className="font-hebrew block truncate text-lg leading-snug" dir="rtl">
-              {sourceTitle(s)}
+            <span className="flex items-baseline gap-2" dir="rtl">
+              <span className="font-hebrew truncate text-lg leading-snug">{sourceTitle(s)}</span>
+              {s.type.trim() && s.sefer.trim() && (
+                <span className="font-hebrew shrink-0 rounded bg-paper px-1.5 text-xs text-muted">{s.type}</span>
+              )}
             </span>
             {sub && (
               <span className="font-hebrew block truncate text-sm text-muted" dir="rtl">
