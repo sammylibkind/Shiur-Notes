@@ -6,11 +6,12 @@ import { createSources, prepareUploads, type NewSource } from "@/app/source-acti
 import { Plus } from "@/components/icons";
 import { TextSuggest } from "@/components/text-suggest";
 import type { SourceVocab } from "@/lib/data";
-import type { GemaraPassage, Relation, Source } from "@/lib/db/schema";
+import type { GemaraPassage, HbBook, Relation, Source } from "@/lib/db/schema";
 import { RELATION_LABELS, RELATION_ORDER, SEFER_STARTERS, STARTER_TYPES } from "@/lib/sources-shared";
 import { fileType, makeDisplayCopy, uploadPhoto, type DisplayCopy } from "@/lib/upload-client";
 import { passageTitle, sourceTitle } from "./names";
 import { canScan, Scanner } from "./scanner";
+import { HebrewBooksAdd } from "./hebrewbooks-add";
 
 type Draft = {
   key: string;
@@ -32,7 +33,11 @@ export function AddSources({
   vocab,
   topicId = null,
   label = "Add sources",
+  day,
+  hbBooks = [],
 }: {
+  day?: { masechta: string; daf: number; amud: string };
+  hbBooks?: HbBook[];
   topicId?: string | null;
   label?: string;
   shiurId: string;
@@ -53,6 +58,7 @@ export function AddSources({
   const defaultTarget = primary ? `p:${primary.id}` : "";
 
   const [scanning, setScanning] = useState(false);
+  const [hbOpen, setHbOpen] = useState(false);
   const [scanOk, setScanOk] = useState(false);
   const [touch, setTouch] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
@@ -188,7 +194,12 @@ export function AddSources({
         onChange={(e) => onPick(e.target.files, drafts.length > 0)}
         aria-label="Take a photo"
       />
-      <span className="inline-flex gap-2">
+      <span className="inline-flex flex-wrap justify-end gap-2">
+        {day && (
+          <button type="button" className="btn-ghost !py-1.5" onClick={() => setHbOpen(true)} title="Use a page from HebrewBooks.org">
+            <BookIcon /> HebrewBooks
+          </button>
+        )}
         {touch && (
           <button type="button" className="btn-ghost !py-1.5" onClick={() => camera.current?.click()}>
             <CameraIcon /> Take photo
@@ -203,6 +214,18 @@ export function AddSources({
           <Plus /> {touch ? "Library" : label}
         </button>
       </span>
+      {hbOpen && day && (
+        <HebrewBooksAdd
+          shiurId={shiurId}
+          topicId={topicId}
+          day={day}
+          books={hbBooks}
+          passages={passages}
+          sources={sources}
+          vocab={vocab}
+          onClose={() => setHbOpen(false)}
+        />
+      )}
       {scanning && (
         <Scanner
           onClose={() => setScanning(false)}
@@ -406,6 +429,14 @@ function CameraIcon() {
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className="h-4 w-4" aria-hidden>
       <path d="M2.5 5.5h2.2l1.1-1.6h4.4l1.1 1.6h2.2v7h-11z" strokeLinejoin="round" />
       <circle cx="8" cy="9" r="2.2" />
+    </svg>
+  );
+}
+
+function BookIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" className="h-4 w-4" aria-hidden>
+      <path d="M8 4.2C6.6 3.2 4.6 3 2.5 3.3v9c2.1-.3 4.1-.1 5.5.9 1.4-1 3.4-1.2 5.5-.9v-9C11.4 3 9.4 3.2 8 4.2zM8 4.2v9" strokeLinejoin="round" />
     </svg>
   );
 }

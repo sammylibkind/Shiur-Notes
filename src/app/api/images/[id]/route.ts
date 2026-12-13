@@ -25,6 +25,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const original = req.nextUrl.searchParams.get("size") === "original";
   const p = original ? img.originalPath : img.displayPath;
+  if (!p) return new NextResponse("Not found.", { status: 404 }); // a HebrewBooks page, not a stored photo
 
   const url = await signedUrl(p);
   if (url) {

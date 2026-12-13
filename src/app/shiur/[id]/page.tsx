@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { Section } from "@/components/section";
 import { TopicsPanel } from "@/components/topics/topics-panel";
 import { requireUser } from "@/lib/auth";
-import { getNeighbors, getShiur, getSourceVocab, listSugyos } from "@/lib/data";
+import { getHbBooks, getNeighbors, getShiur, getSourceVocab, listSugyos } from "@/lib/data";
 import { formatDate } from "@/lib/format";
 import { dafRangeEn, dafRangeHe, getMasechta } from "@/lib/masechtos";
 import { DEFAULT_VERSION, getAmudText, SefariaError, type AmudText } from "@/lib/sefaria";
@@ -21,10 +21,11 @@ export default async function ShiurPage({ params }: { params: Promise<{ id: stri
   const user = await requireUser();
   const shiur = await getShiur(user.id, id);
   if (!shiur) notFound();
-  const [{ prev, next }, allSugyos, vocab] = await Promise.all([
+  const [{ prev, next }, allSugyos, vocab, hbBooks] = await Promise.all([
     getNeighbors(user.id, shiur.date, shiur.createdAt),
     listSugyos(user.id),
     getSourceVocab(user.id),
+    getHbBooks(user.id),
   ]);
   const knownSugyos = allSugyos.filter((s) => s.masechta === shiur.masechta).map((s) => s.title);
   const m = getMasechta(shiur.masechta);
@@ -114,6 +115,7 @@ export default async function ShiurPage({ params }: { params: Promise<{ id: stri
             sources={shiur.sources}
             connections={shiur.connections}
             vocab={vocab}
+            hbBooks={hbBooks}
           />
         </Section>
 

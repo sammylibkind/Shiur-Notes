@@ -5,9 +5,18 @@ import { useRef, useState } from "react";
 import { addSourceImages, deleteSourceImage, prepareUploads } from "@/app/source-actions";
 import { Plus, Trash } from "@/components/icons";
 import { Lightbox } from "@/components/sources/lightbox";
+import { HbSourcePage } from "@/components/sources/hb-source-page";
 import { fileType, makeDisplayCopy, uploadPhoto } from "@/lib/upload-client";
 
-type Img = { id: string; width: number | null; height: number | null; originalType: string };
+type Img = {
+  id: string;
+  width: number | null;
+  height: number | null;
+  originalType: string;
+  kind: string;
+  hbBook: number | null;
+  hbPage: number | null;
+};
 
 /** The original packet photos, full width, with tap-to-zoom on the untouched original. */
 export function SourcePhotos({ shiurId, sourceId, images }: { shiurId: string; sourceId: string; images: Img[] }) {
@@ -44,7 +53,10 @@ export function SourcePhotos({ shiurId, sourceId, images }: { shiurId: string; s
     <div>
       {images.length === 0 && <p className="mb-3 text-sm text-muted">No photo attached.</p>}
       <div className="space-y-4">
-        {images.map((img, i) => (
+        {images.map((img, i) =>
+          img.kind === "hebrewbooks" ? (
+            <HbSourcePage key={img.id} img={img} sourceId={sourceId} height="h-[80vh]" />
+          ) : (
           <figure key={img.id} className="group relative">
             <button
               type="button"
@@ -90,7 +102,8 @@ export function SourcePhotos({ shiurId, sourceId, images }: { shiurId: string; s
               )}
             </figcaption>
           </figure>
-        ))}
+          ),
+        )}
       </div>
       <input ref={input} type="file" accept="image/*" multiple className="hidden" onChange={(e) => add(e.target.files)} />
       <button className="btn-ghost mt-4" onClick={() => input.current?.click()} disabled={busy}>

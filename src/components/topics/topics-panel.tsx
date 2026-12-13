@@ -16,10 +16,11 @@ import { NotesEditor } from "@/app/shiur/[id]/notes-editor";
 import { ChevronDown, Locate, Plus, Star, Trash } from "@/components/icons";
 import { AddSources } from "@/components/sources/add-sources";
 import { Lightbox } from "@/components/sources/lightbox";
+import { HbSourcePage } from "@/components/sources/hb-source-page";
 import { passageKindLabel, passageTitle, sourceSubtitle, sourceTitle } from "@/components/sources/names";
 import { SugyaMap } from "@/components/sources/sugya-map";
 import type { DaySugya, SourceVocab, SourceWithImages } from "@/lib/data";
-import type { Connection, GemaraPassage } from "@/lib/db/schema";
+import type { Connection, GemaraPassage, HbBook } from "@/lib/db/schema";
 import { formatDate } from "@/lib/format";
 import { dafLabelHe } from "@/lib/masechtos";
 import { RELATION_LABELS } from "@/lib/sources-shared";
@@ -63,8 +64,10 @@ export function TopicsPanel({
   sources,
   connections,
   vocab,
+  hbBooks,
 }: {
   vocab: SourceVocab;
+  hbBooks: HbBook[];
   shiurId: string;
   day: Day;
   topics: DaySugya[];
@@ -76,7 +79,7 @@ export function TopicsPanel({
   const ids = new Set(topics.map((t) => t.sugyaId));
   const loosePassages = passages.filter((p) => !p.sugyaId || !ids.has(p.sugyaId));
   const looseSources = sources.filter((s) => !s.sugyaId || !ids.has(s.sugyaId));
-  const common = { shiurId, day, topics, passages, sources, connections, vocab };
+  const common = { shiurId, day, topics, passages, sources, connections, vocab, hbBooks };
 
   return (
     <div className="space-y-3">
@@ -115,9 +118,11 @@ function TopicCard({
   sources,
   connections,
   vocab,
+  hbBooks,
   myPassages,
   mySources,
 }: {
+  hbBooks: HbBook[];
   shiurId: string;
   day: Day;
   topic: DaySugya | null; // null = "Not in a topic"
@@ -265,6 +270,8 @@ function TopicCard({
                 passages={passages}
                 sources={sources}
                 vocab={vocab}
+                day={day}
+                hbBooks={hbBooks}
                 topicId={topic?.sugyaId ?? null}
                 label="Add photos"
               />
@@ -352,7 +359,12 @@ function SourceItem({
       <div className="flex items-stretch">
         <button type="button" onClick={toggle} aria-expanded={open} className="flex min-w-0 flex-1 items-stretch gap-3 text-left">
           <span className="relative w-14 shrink-0 bg-paper sm:w-16">
-            {cover && !open ? (
+            {cover && !open && cover.kind === "hebrewbooks" ? (
+              <span className="absolute inset-0 flex flex-col items-center justify-center text-[10px] leading-tight text-muted">
+                <span className="font-semibold">HB</span>
+                <span>p.{cover.hbPage}</span>
+              </span>
+            ) : cover && !open ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={`/api/images/${cover.id}`} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover object-top" />
             ) : (
@@ -401,7 +413,10 @@ function SourceItem({
       {open && (
         <div className="space-y-4 border-t border-line px-3 py-3 sm:px-4">
           {s.images.length === 0 && <p className="text-sm text-faint">No photo attached.</p>}
-          {s.images.map((img, i) => (
+          {s.images.map((img, i) =>
+            img.kind === "hebrewbooks" ? (
+              <HbSourcePage key={img.id} img={img} sourceId={s.id} height="h-[75vh]" />
+            ) : (
             <button
               key={img.id}
               type="button"
@@ -418,7 +433,8 @@ function SourceItem({
                 className="h-auto w-full"
               />
             </button>
-          ))}
+            ),
+          )}
           <NotesEditor
             id={s.id}
             initial={s.notes}

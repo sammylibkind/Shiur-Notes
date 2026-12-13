@@ -11,7 +11,7 @@ import { looksLikeGemara } from "@/lib/sources-shared";
 import { isValidAmud } from "@/lib/masechtos";
 import { createUploadTarget, ownsPath, removeFiles, type UploadTarget } from "@/lib/storage";
 
-const { shiurim, sources, sourceImages, connections, gemaraPassages, shiurSugyos } = schema;
+const { shiurim, sources, sourceImages, connections, gemaraPassages, shiurSugyos, hbBooks } = schema;
 
 const isUuid = (s: unknown): s is string => typeof s === "string" && /^[0-9a-f-]{36}$/i.test(s);
 const clip = (s: unknown, n: number) => String(s ?? "").trim().slice(0, n);
@@ -110,8 +110,63 @@ export type UploadedImage = {
   height?: number | null;
 };
 
-function validImages(userId: string, shiurId: string, images: UploadedImage[]) {
-  return images.every(
+/** A page shown from HebrewBooks instead of an uploaded photo. */
+export type HbImage = { kind: "hebrewbooks"; bookId: number; page: number };
+type AnyImage = UploadedImage | HbImage;
+const isHb = (i: AnyImage): i is HbImage => "kind" in i && i.kind === "hebrewbooks";
+const okHb = (i: HbImage) =>
+  Number.isInteger(i.bookId) && i.bookId > 0 && i.bookId < 10_000_000 && Number.isInteger(i.page) && i.page > 0 && i.page < 100_000;
+
+function imageRow(userId: string, sourceId: string, img: AnyImage, position: number) {
+  if (isHb(img))
+    return { id: randomUUID(), userId, sourceId, kind: "hebrewbooks", hbBook: img.bookId, hbPage: img.page, position };
+  return {
+    id: img.id,
+    userId,
+    sourceId,
+    kind: "upload",
+    originalPath: img.originalPath,
+    displayPath: img.displayPath,
+    originalType: clip(img.originalType, 50) || "image/jpeg",
+    width: img.width ?? null,
+    height: img.height ?? null,
+    position,
+  };
+}
+
+/** Remembers a HebrewBooks sefer (title, last page, and optionally which daf a page is on). */
+async function rememberBook(
+  userId: string,
+  bookId: number,
+  title: string,
+  page: number,
+  anchor?: { masechta: string; daf: number; amud: string } | null,
+) {
+  const db = await getDb();
+  const [existing] = await db
+    .select()
+    .from(hbBooks)
+    .where(and(eq(hbBooks.userId, userId), eq(hbBooks.bookId, bookId)))
+    .limit(1);
+  const anchors = (existing?.anchors ?? []).filter(
+    (a) => !(anchor && a.masechta === anchor.masechta && a.daf === anchor.daf && a.amud === anchor.amud),
+  );
+  if (anchor && isValidAmud(anchor.masechta, anchor.daf, anchor.amud)) anchors.push({ ...anchor, page });
+  const name = clip(title, 200) || existing?.title || `HebrewBooks ${bookId}`;
+  if (existing)
+    await db
+      .update(hbBooks)
+      .set({ title: name, lastPage: page, anchors: anchors.slice(-40), updatedAt: new Date() })
+      .where(eq(hbBooks.id, existing.id));
+  else await db.insert(hbBooks).values({ userId, bookId, title: name, lastPage: page, anchors });
+}
+
+function validImages(userId: string, shiurId: string, images: AnyImage[]) {
+  return images.every((i) => (isHb(i) ? okHb(i) : validUpload(userId, shiurId, i)));
+}
+
+function validUpload(userId: string, shiurId: string, i: UploadedImage) {
+  return [i].every(
     (i) =>
       isUuid(i.id) &&
       ownsPath(userId, i.originalPath) &&
@@ -127,7 +182,10 @@ export type NewSource = {
   type: string;
   sefer: string;
   dibburHamaschil: string;
-  images: UploadedImage[];
+  images: AnyImage[];
+  /** For a HebrewBooks page: name to remember the sefer by, and (if arranged by daf) the daf this page is on. */
+  hbTitle?: string;
+  hbAnchor?: { masechta: string; daf: number; amud: string } | null;
   connect?: { toPassageId?: string; toSourceId?: string; relation: Relation } | null;
 };
 
@@ -194,19 +252,7 @@ export async function createSources(
         .returning({ id: sources.id });
       ids.push(row.id);
       if (it.images.length) {
-        await tx.insert(sourceImages).values(
-          it.images.map((img, i) => ({
-            id: img.id,
-            userId: user.id,
-            sourceId: row.id,
-            originalPath: img.originalPath,
-            displayPath: img.displayPath,
-            originalType: clip(img.originalType, 50) || "image/jpeg",
-            width: img.width ?? null,
-            height: img.height ?? null,
-            position: i,
-          })),
-        );
+        await tx.insert(sourceImages).values(it.images.map((img, i) => imageRow(user.id, row.id, img, i)));
       }
       const c = it.connect;
       const toPassageId = c?.toPassageId && passageIds.has(c.toPassageId) ? c.toPassageId : null;
@@ -223,8 +269,81 @@ export async function createSources(
       }
     }
   });
+  for (const it of items) {
+    const hb = it.images.find(isHb);
+    if (hb) await rememberBook(user.id, hb.bookId, it.hbTitle || it.sefer, hb.page, it.hbAnchor);
+  }
   refresh(shiurId);
   return { ok: true, ids };
+}
+
+/** Adds another HebrewBooks page to a source (e.g. a Tosafos that continues onto the next page). */
+export async function addHbPage(sourceId: string, bookId: number, page: number): Promise<{ ok: boolean }> {
+  const user = await requireUser();
+  const src = await ownSource(user.id, sourceId);
+  if (!src || !okHb({ kind: "hebrewbooks", bookId, page })) return { ok: false };
+  const db = await getDb();
+  const [{ value }] = await db
+    .select({ value: max(sourceImages.position) })
+    .from(sourceImages)
+    .where(eq(sourceImages.sourceId, sourceId));
+  await db.insert(sourceImages).values(imageRow(user.id, sourceId, { kind: "hebrewbooks", bookId, page }, (value ?? -1) + 1));
+  await rememberBook(user.id, bookId, "", page);
+  refresh(src.shiurId, sourceId);
+  return { ok: true };
+}
+
+/** Moves a HebrewBooks page of a source to another page of the same book. */
+export async function setHbPage(imageId: string, page: number): Promise<{ ok: boolean }> {
+  const user = await requireUser();
+  if (!isUuid(imageId) || !Number.isInteger(page) || page < 1 || page > 100_000) return { ok: false };
+  const db = await getDb();
+  const [before] = await db
+    .select({ hbPage: sourceImages.hbPage })
+    .from(sourceImages)
+    .where(and(eq(sourceImages.id, imageId), eq(sourceImages.userId, user.id)))
+    .limit(1);
+  const [img] = await db
+    .update(sourceImages)
+    .set({ hbPage: page })
+    .where(and(eq(sourceImages.id, imageId), eq(sourceImages.userId, user.id), eq(sourceImages.kind, "hebrewbooks")))
+    .returning();
+  if (!img) return { ok: false };
+  const src = await ownSource(user.id, img.sourceId);
+  if (img.hbBook) {
+    await rememberBook(user.id, img.hbBook, "", page);
+    // If this page was placed on the day's daf, learn the corrected page for that daf.
+    const shiur = src ? await ownShiur(user.id, src.shiurId) : null;
+    const [book] = await db
+      .select()
+      .from(hbBooks)
+      .where(and(eq(hbBooks.userId, user.id), eq(hbBooks.bookId, img.hbBook)))
+      .limit(1);
+    if (book && shiur && before?.hbPage) {
+      const anchors = book.anchors.map((a) =>
+        a.masechta === shiur.masechta && a.daf === shiur.daf && a.amud === shiur.amud && a.page === before.hbPage
+          ? { ...a, page }
+          : a,
+      );
+      await db.update(hbBooks).set({ anchors }).where(eq(hbBooks.id, book.id));
+    }
+  }
+  if (src) refresh(src.shiurId, src.id);
+  return { ok: true };
+}
+
+/** Renames a remembered sefer or forgets it. */
+export async function updateHbBook(id: string, patch: { title?: string; remove?: boolean }): Promise<{ ok: boolean }> {
+  const user = await requireUser();
+  if (!isUuid(id)) return { ok: false };
+  const db = await getDb();
+  if (patch.remove) await db.delete(hbBooks).where(and(eq(hbBooks.id, id), eq(hbBooks.userId, user.id)));
+  else if (patch.title?.trim())
+    await db
+      .update(hbBooks)
+      .set({ title: clip(patch.title, 200), updatedAt: new Date() })
+      .where(and(eq(hbBooks.id, id), eq(hbBooks.userId, user.id)));
+  return { ok: true };
 }
 
 export async function addSourceImages(sourceId: string, images: UploadedImage[]): Promise<{ ok: boolean; error?: string }> {
@@ -237,19 +356,7 @@ export async function addSourceImages(sourceId: string, images: UploadedImage[])
     .select({ value: max(sourceImages.position) })
     .from(sourceImages)
     .where(eq(sourceImages.sourceId, sourceId));
-  await db.insert(sourceImages).values(
-    images.map((img, i) => ({
-      id: img.id,
-      userId: user.id,
-      sourceId,
-      originalPath: img.originalPath,
-      displayPath: img.displayPath,
-      originalType: clip(img.originalType, 50) || "image/jpeg",
-      width: img.width ?? null,
-      height: img.height ?? null,
-      position: (value ?? -1) + 1 + i,
-    })),
-  );
+  await db.insert(sourceImages).values(images.map((img, i) => imageRow(user.id, sourceId, img, (value ?? -1) + 1 + i)));
   refresh(src.shiurId, sourceId);
   return { ok: true };
 }
@@ -263,7 +370,7 @@ export async function deleteSourceImage(imageId: string): Promise<{ ok: boolean 
     .where(and(eq(sourceImages.id, imageId), eq(sourceImages.userId, user.id)))
     .returning();
   if (!img) return { ok: false };
-  await removeFiles([img.originalPath, img.displayPath]).catch(() => {});
+  await removeFiles([img.originalPath, img.displayPath].filter((p): p is string => Boolean(p))).catch(() => {});
   const src = await ownSource(user.id, img.sourceId);
   if (src) refresh(src.shiurId, src.id);
   return { ok: true };
@@ -358,7 +465,9 @@ export async function deleteSource(id: string, goBack = false) {
   const db = await getDb();
   const imgs = await db.select().from(sourceImages).where(eq(sourceImages.sourceId, id));
   await db.delete(sources).where(eq(sources.id, id));
-  await removeFiles(imgs.flatMap((i) => [i.originalPath, i.displayPath])).catch(() => {});
+  await removeFiles(
+    imgs.flatMap((i) => [i.originalPath, i.displayPath]).filter((p): p is string => Boolean(p)),
+  ).catch(() => {});
   refresh(src.shiurId);
   if (goBack) redirect(`/shiur/${src.shiurId}`);
   return { ok: true };

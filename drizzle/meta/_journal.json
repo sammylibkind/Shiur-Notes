@@ -64,6 +64,13 @@
       "when": 1797117031170,
       "tag": "0008_free_text_source_type",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797126201173,
+      "tag": "0009_hebrewbooks_pages",
+      "breakpoints": true
     }
   ]
 }

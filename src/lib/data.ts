@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, lt, ne, or, sql } from "drizzle-orm";
 import { getDb, schema } from "./db";
 
-const { shiurim, gemaraPassages, sugyos, shiurSugyos, sources, sourceImages, connections } = schema;
+const { shiurim, gemaraPassages, sugyos, shiurSugyos, sources, sourceImages, connections, hbBooks } = schema;
 
 export async function listShiurim(userId: string) {
   const db = await getDb();
@@ -99,6 +99,9 @@ async function loadSources(userId: string, shiurId: string) {
           height: sourceImages.height,
           position: sourceImages.position,
           originalType: sourceImages.originalType,
+          kind: sourceImages.kind,
+          hbBook: sourceImages.hbBook,
+          hbPage: sourceImages.hbPage,
         })
         .from(sourceImages)
         .where(
@@ -229,3 +232,9 @@ export async function getSourceVocab(userId: string) {
 }
 
 export type SourceVocab = Awaited<ReturnType<typeof getSourceVocab>>;
+
+/** Sefarim this user has used from HebrewBooks, most recent first. */
+export async function getHbBooks(userId: string) {
+  const db = await getDb();
+  return db.select().from(hbBooks).where(eq(hbBooks.userId, userId)).orderBy(desc(hbBooks.updatedAt));
+}

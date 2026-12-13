@@ -193,8 +193,11 @@ export const sourceImages = pgTable(
     sourceId: uuid("source_id")
       .notNull()
       .references(() => sources.id, { onDelete: "cascade" }),
-    originalPath: text("original_path").notNull(),
-    displayPath: text("display_path").notNull(),
+    kind: text("kind").notNull().default("upload"), // "upload" (a photo) | "hebrewbooks" (a page shown from HebrewBooks)
+    originalPath: text("original_path"),
+    displayPath: text("display_path"),
+    hbBook: integer("hb_book"), // HebrewBooks book number (req=…)
+    hbPage: integer("hb_page"), // page in that book (pgnum=…)
     originalType: text("original_type").notNull().default("image/jpeg"),
     width: integer("width"),
     height: integer("height"),
@@ -246,6 +249,26 @@ export const connections = pgTable(
     ),
   ],
 );
+
+/**
+ * Sefarim you've used from HebrewBooks, so next time you just pick the book.
+ * `anchors` are pages you placed on a daf, used to estimate where another daf is.
+ */
+export const hbBooks = pgTable(
+  "hb_books",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull(),
+    bookId: integer("book_id").notNull(),
+    title: text("title").notNull(),
+    anchors: jsonb("anchors").$type<HbAnchor[]>().notNull().default([]),
+    lastPage: integer("last_page").notNull().default(1),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("hb_books_user_book").on(t.userId, t.bookId)],
+);
+export type HbAnchor = { masechta: string; daf: number; amud: string; page: number };
+export type HbBook = typeof hbBooks.$inferSelect;
 
 export type Source = typeof sources.$inferSelect;
 export type SourceImage = typeof sourceImages.$inferSelect;
