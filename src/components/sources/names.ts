@@ -8,13 +8,16 @@ export function sourceTitle(s: Pick<Source, "sefer" | "type">): string {
 
 /** Location is left out when it's the same daf as the shiur day (`day`), since it would repeat on every card. */
 export function sourceSubtitle(
-  s: Pick<Source, "dibburHamaschil" | "masechta" | "daf" | "amud" | "reference">,
+  s: Pick<Source, "dibburHamaschil" | "masechta" | "daf" | "amud" | "reference"> & { sefer?: string },
   day?: { masechta: string; daf: number; amud: string },
 ): string {
   const parts: string[] = [];
   if (s.dibburHamaschil.trim()) parts.push(`ד״ה ${s.dibburHamaschil.trim()}`);
   const sameAsDay = day && s.masechta === day.masechta && s.daf === day.daf && s.amud === day.amud;
-  if (s.masechta && s.daf && s.amud && !sameAsDay) parts.push(`${getMasechta(s.masechta)?.he ?? s.masechta} ${dafLabelHe(s.daf, s.amud)}`);
+  const where = s.masechta && s.daf && s.amud ? `${getMasechta(s.masechta)?.he ?? s.masechta} ${dafLabelHe(s.daf, s.amud)}` : "";
+  // A Gemara source is usually named after its daf; don't repeat it underneath.
+  const repeatsName = Boolean(where && s.sefer?.trim() === where);
+  if (s.masechta && s.daf && s.amud && !sameAsDay && !repeatsName) parts.push(`${getMasechta(s.masechta)?.he ?? s.masechta} ${dafLabelHe(s.daf, s.amud)}`);
   if (s.reference.trim()) parts.push(s.reference.trim());
   return parts.join(" · ");
 }

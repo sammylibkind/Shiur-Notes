@@ -221,7 +221,14 @@ export function ConnectionsEditor({
       <div className="border-t border-line pt-6">
         {deleting ? (
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            <span>Delete this source, its photos, notes and connections? This can&apos;t be undone.</span>
+            <span>
+              Delete this source, its photos, notes and connections? This can&apos;t be undone.
+              {sources.some((x) => x.parentSourceId === source.id) && (
+                <span className="block text-muted">
+                  The sources brought inside it will stay, moved up one level.
+                </span>
+              )}
+            </span>
             <button
               className="btn-ghost !border-danger !text-danger"
               disabled={pending}

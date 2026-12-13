@@ -71,6 +71,35 @@ export default async function SourcePage({ params }: { params: Promise<{ id: str
 
         <header className="mt-6 pb-6">
           <p className="label">Source</p>
+          {(() => {
+            const parent = shiur.sources.find((x) => x.id === source.parentSourceId);
+            const kids = shiur.sources.filter((x) => x.parentSourceId === source.id);
+            return (
+              <>
+                {parent && (
+                  <p className="mt-1 text-sm text-muted">
+                    Brought in{" "}
+                    <Link href={`/shiur/${shiur.id}/source/${parent.id}`} className="font-hebrew text-base text-ink underline-offset-4 hover:underline">
+                      {sourceTitle(parent)}
+                    </Link>
+                  </p>
+                )}
+                {kids.length > 0 && (
+                  <p className="mt-1 text-sm text-muted">
+                    Brings:{" "}
+                    {kids.map((k, i) => (
+                      <span key={k.id}>
+                        {i > 0 && ", "}
+                        <Link href={`/shiur/${shiur.id}/source/${k.id}`} className="font-hebrew text-base text-ink underline-offset-4 hover:underline">
+                          {sourceTitle(k)}
+                        </Link>
+                      </span>
+                    ))}
+                  </p>
+                )}
+              </>
+            );
+          })()}
           <SourceDetails
             source={{
               id: source.id,

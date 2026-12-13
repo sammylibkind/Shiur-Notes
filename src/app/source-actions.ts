@@ -1,7 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, max } from "drizzle-orm";
+import { and, asc, eq, inArray, max } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
@@ -210,11 +210,15 @@ export async function createSources(
   shiurId: string,
   items: NewSource[],
   topicId?: string | null,
+  parentId?: string | null,
 ): Promise<{ ok: boolean; error?: string; ids?: string[] }> {
   const user = await requireUser();
   const shiur = await ownShiur(user.id, shiurId);
   if (!shiur) return { ok: false, error: "Not found." };
-  const sugyaId = await topicOnDay(user.id, shiurId, topicId);
+  // A source added under another source lives in that source's topic.
+  const parent = parentId ? await ownSource(user.id, parentId) : null;
+  if (parentId && (!parent || parent.shiurId !== shiurId)) return { ok: false, error: "That source isn't on this day." };
+  const sugyaId = parent ? parent.sugyaId : await topicOnDay(user.id, shiurId, topicId);
   if (sugyaId === undefined) return { ok: false, error: "That topic isn't on this day." };
   if (items.length === 0 || items.length > 40) return { ok: false, error: "Nothing to add." };
   for (const it of items) {
@@ -259,6 +263,7 @@ export async function createSources(
           shiurId,
           type: clip(it.type, 100),
           sugyaId,
+          parentSourceId: parent?.id ?? null,
           sefer: clip(it.sefer, 200),
           dibburHamaschil: clip(it.dibburHamaschil, 300),
           masechta: vilna ? vilna.masechta : onDaf ? shiur.masechta : null,
@@ -473,6 +478,23 @@ export async function updateSource(
   }
   const db = await getDb();
   await db.update(sources).set(set).where(eq(sources.id, id));
+  if (set.sugyaId !== undefined) {
+    // Sources nested under this one move to the same topic.
+    const all = await db
+      .select({ id: sources.id, parent: sources.parentSourceId })
+      .from(sources)
+      .where(eq(sources.shiurId, src.shiurId));
+    const branch: string[] = [];
+    const walk = (pid: string) =>
+      all.filter((x) => x.parent === pid).forEach((x) => {
+        branch.push(x.id);
+        walk(x.id);
+      });
+    walk(id);
+    if (branch.length) await db.update(sources).set({ sugyaId: set.sugyaId }).where(inArray(sources.id, branch));
+    // Moved on its own to another topic: it's no longer nested under a source there.
+    if (src.parentSourceId) await db.update(sources).set({ parentSourceId: null }).where(eq(sources.id, id));
+  }
   refresh(src.shiurId, id);
   return { ok: true };
 }
@@ -498,11 +520,11 @@ export async function moveSource(id: string, dir: -1 | 1): Promise<{ ok: boolean
   const db = await getDb();
   const group = (
     await db
-      .select({ id: sources.id, position: sources.position, sugyaId: sources.sugyaId })
+      .select({ id: sources.id, position: sources.position, sugyaId: sources.sugyaId, parent: sources.parentSourceId })
       .from(sources)
       .where(and(eq(sources.shiurId, src.shiurId), eq(sources.userId, user.id)))
       .orderBy(asc(sources.position), asc(sources.createdAt))
-  ).filter((g) => g.sugyaId === src.sugyaId);
+  ).filter((g) => g.sugyaId === src.sugyaId && g.parent === src.parentSourceId); // siblings only
   const i = group.findIndex((g) => g.id === id);
   const j = i + dir;
   if (i < 0 || j < 0 || j >= group.length) return { ok: false };

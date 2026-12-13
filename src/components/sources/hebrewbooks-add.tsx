@@ -24,6 +24,7 @@ type Mode = "gemara" | "sefer";
 export function HebrewBooksAdd({
   shiurId,
   topicId,
+  parentId = null,
   day,
   books,
   passages,
@@ -33,6 +34,7 @@ export function HebrewBooksAdd({
 }: {
   shiurId: string;
   topicId: string | null;
+  parentId?: string | null;
   day: Day;
   books: HbBook[];
   passages: GemaraPassage[];
@@ -159,7 +161,7 @@ export function HebrewBooksAdd({
             hbAnchor: byDaf ? day : null,
             connect,
           };
-    const res = await createSources(shiurId, [item], topicId);
+    const res = await createSources(shiurId, [item], topicId, parentId);
     setBusy(false);
     if (!res.ok) {
       setError(res.error ?? "Couldn't add the source.");

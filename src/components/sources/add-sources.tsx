@@ -35,7 +35,13 @@ export function AddSources({
   label = "Add sources",
   day,
   hbBooks = [],
+  parentId = null,
+  compact = false,
 }: {
+  /** Add the new source(s) under this source (e.g. a Gemara quoted by an Acharon). */
+  parentId?: string | null;
+  /** Smaller buttons, for use inside a source. */
+  compact?: boolean;
   day?: { masechta: string; daf: number; amud: string };
   hbBooks?: HbBook[];
   topicId?: string | null;
@@ -152,7 +158,7 @@ export function AddSources({
           : null,
       });
       const items = combine ? [toItem(drafts[0], uploaded)] : drafts.map((d, i) => toItem(d, [uploaded[i]]));
-      const res = await createSources(shiurId, items, topicId);
+      const res = await createSources(shiurId, items, topicId, parentId);
       if (!res.ok) throw new Error(res.error);
       close();
       router.refresh();
@@ -196,21 +202,21 @@ export function AddSources({
       />
       <span className="inline-flex flex-wrap justify-end gap-2">
         {day && (
-          <button type="button" className="btn-ghost !py-1.5" onClick={() => setHbOpen(true)} title="Use a page from HebrewBooks.org">
+          <button type="button" className={`btn-ghost ${compact ? "!px-2 !py-1 !text-xs" : "!py-1.5"}`} onClick={() => setHbOpen(true)} title="Use a page from HebrewBooks.org">
             <BookIcon /> HebrewBooks
           </button>
         )}
         {touch && (
-          <button type="button" className="btn-ghost !py-1.5" onClick={() => camera.current?.click()}>
+          <button type="button" className={`btn-ghost ${compact ? "!px-2 !py-1 !text-xs" : "!py-1.5"}`} onClick={() => camera.current?.click()}>
             <CameraIcon /> Take photo
           </button>
         )}
         {scanOk && !touch && (
-          <button type="button" className="btn-ghost !py-1.5" onClick={() => setScanning(true)} title="Scan pages with the camera">
+          <button type="button" className={`btn-ghost ${compact ? "!px-2 !py-1 !text-xs" : "!py-1.5"}`} onClick={() => setScanning(true)} title="Scan pages with the camera">
             <CameraIcon /> Scan
           </button>
         )}
-        <button type="button" className="btn-ghost !py-1.5" onClick={() => input.current?.click()}>
+        <button type="button" className={`btn-ghost ${compact ? "!px-2 !py-1 !text-xs" : "!py-1.5"}`} onClick={() => input.current?.click()}>
           <Plus /> {touch ? "Library" : label}
         </button>
       </span>
@@ -218,6 +224,7 @@ export function AddSources({
         <HebrewBooksAdd
           shiurId={shiurId}
           topicId={topicId}
+          parentId={parentId}
           day={day}
           books={hbBooks}
           passages={passages}

@@ -278,24 +278,12 @@ function TopicCard({
               />
             </div>
             {mySources.length ? (
-              <div>
-                <ol className="space-y-2">
-                  {mySources.map((s, i) => (
-                    <SourceItem
-                      key={s.id}
-                      s={s}
-                      shiurId={shiurId}
-                      day={day}
-                      topics={topics}
-                      passages={passages}
-                      sources={sources}
-                      connections={connections}
-                      first={i === 0}
-                      last={i === mySources.length - 1}
-                    />
-                  ))}
-                </ol>
-              </div>
+              <SourceTree
+                list={mySources.filter((s) => !s.parentSourceId || !mySources.some((x) => x.id === s.parentSourceId))}
+                all={mySources}
+                ctx={{ shiurId, day, topics, passages, sources, connections, vocab, hbBooks, topicId: topic?.sugyaId ?? null }}
+                depth={0}
+              />
             ) : (
               <p className="text-sm text-faint">No sources yet. Add photos from the packet.</p>
             )}
@@ -321,27 +309,56 @@ function TopicCard({
 
 /* ───────────────────────── Source with its photo ───────────────────────── */
 
-function SourceItem({
-  s,
-  shiurId,
-  day,
-  topics,
-  passages,
-  sources,
-  connections,
-  first,
-  last,
-}: {
-  s: SourceWithImages;
+type TreeCtx = {
   shiurId: string;
   day: Day;
   topics: DaySugya[];
   passages: GemaraPassage[];
   sources: SourceWithImages[];
   connections: Connection[];
+  vocab: SourceVocab;
+  hbBooks: HbBook[];
+  topicId: string | null;
+};
+
+/** Sources in your order, each followed (indented) by the sources brought inside it. */
+function SourceTree({ list, all, ctx, depth }: { list: SourceWithImages[]; all: SourceWithImages[]; ctx: TreeCtx; depth: number }) {
+  return (
+    <ol className={depth === 0 ? "space-y-2" : "mt-2 space-y-2 border-l-2 border-line-strong pl-3 sm:pl-4"}>
+      {list.map((s, i) => (
+        <SourceItem
+          key={s.id}
+          s={s}
+          ctx={ctx}
+          first={i === 0}
+          last={i === list.length - 1}
+          depth={depth}
+          kids={all.filter((x) => x.parentSourceId === s.id)}
+          all={all}
+        />
+      ))}
+    </ol>
+  );
+}
+
+function SourceItem({
+  s,
+  ctx,
+  first,
+  last,
+  depth,
+  kids,
+  all,
+}: {
+  s: SourceWithImages;
+  ctx: TreeCtx;
   first: boolean;
   last: boolean;
+  depth: number;
+  kids: SourceWithImages[];
+  all: SourceWithImages[];
 }) {
+  const { shiurId, day, topics, passages, sources, connections } = ctx;
   const router = useRouter();
   const [open, toggle] = usePersistentOpen(`source:${s.id}`, false);
   const [zoom, setZoom] = useState<string | null>(null);
@@ -356,7 +373,8 @@ function SourceItem({
   const cover = s.images[0];
 
   return (
-    <li className="card overflow-hidden">
+    <li>
+    <div className="card overflow-hidden" data-source-card={s.id}>
       <div className="flex items-stretch">
         <button type="button" onClick={toggle} aria-expanded={open} className="flex min-w-0 flex-1 items-stretch gap-3 text-left">
           <span className="relative w-14 shrink-0 bg-paper sm:w-16">
@@ -476,6 +494,23 @@ function SourceItem({
               Details &amp; connections →
             </Link>
           </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+            <span className="text-xs text-muted">
+              Add a source brought here <span className="text-faint">(e.g. a Gemara it quotes)</span>
+            </span>
+            <AddSources
+              shiurId={shiurId}
+              passages={passages}
+              sources={sources}
+              vocab={ctx.vocab}
+              day={day}
+              hbBooks={ctx.hbBooks}
+              topicId={ctx.topicId}
+              parentId={s.id}
+              label="Add photos"
+              compact
+            />
+          </div>
         </div>
       )}
       {zoom && (
@@ -485,6 +520,8 @@ function SourceItem({
           onClose={() => setZoom(null)}
         />
       )}
+    </div>
+    {kids.length > 0 && <SourceTree list={kids} all={all} ctx={ctx} depth={depth + 1} />}
     </li>
   );
 }

@@ -11,6 +11,7 @@ import {
   index,
   check,
   uniqueIndex,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -168,6 +169,8 @@ export const sources = pgTable(
       .references(() => shiurim.id, { onDelete: "cascade" }),
     type: text("type").notNull().default(""), // free text, e.g. ראשון, אחרון, שו״ת, מדרש
     sugyaId: uuid("sugya_id").references(() => sugyos.id, { onDelete: "set null" }), // the topic it belongs to
+    // A source brought inside another source (e.g. a Gemara quoted by an Acharon). Deleting the parent moves it up a level.
+    parentSourceId: uuid("parent_source_id").references((): AnyPgColumn => sources.id, { onDelete: "set null" }),
     sefer: text("sefer").notNull().default(""), // author / sefer, e.g. תוספות, קצות החושן
     dibburHamaschil: text("dibbur_hamaschil").notNull().default(""),
     masechta: text("masechta"), // where the source sits, when it is on a daf

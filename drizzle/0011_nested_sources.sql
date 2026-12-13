@@ -1,0 +1,2 @@
+ALTER TABLE "sources" ADD COLUMN "parent_source_id" uuid;--> statement-breakpoint
+ALTER TABLE "sources" ADD CONSTRAINT "sources_parent_source_id_sources_id_fk" FOREIGN KEY ("parent_source_id") REFERENCES "public"."sources"("id") ON DELETE set null ON UPDATE no action;
