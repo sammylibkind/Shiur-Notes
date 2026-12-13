@@ -7,13 +7,21 @@ export type CurrentUser = { id: string; email: string; dev?: boolean };
 /** Fixed user for local development when Supabase isn't configured. */
 const DEV_USER: CurrentUser = { id: "00000000-0000-4000-8000-000000000001", email: "dev@local", dev: true };
 
+/**
+ * Emails listed in ALLOWED_EMAILS. Forgiving about how the list was typed:
+ * commas, semicolons, spaces or new lines between emails, and stray quotes are all fine.
+ */
+export function allowedEmails(): string[] {
+  return (process.env.ALLOWED_EMAILS ?? "")
+    .split(/[\s,;]+/)
+    .map((s) => s.replace(/^["'<]+|["'>]+$/g, "").trim().toLowerCase())
+    .filter((s) => s.includes("@"));
+}
+
 export function emailAllowed(email: string | undefined | null): boolean {
-  const list = (process.env.ALLOWED_EMAILS ?? "")
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
+  const list = allowedEmails();
   if (list.length === 0) return true;
-  return Boolean(email && list.includes(email.toLowerCase()));
+  return Boolean(email && list.includes(email.trim().toLowerCase()));
 }
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
