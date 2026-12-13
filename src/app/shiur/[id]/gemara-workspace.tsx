@@ -15,6 +15,7 @@ import {
   type CommentaryText,
 } from "@/lib/gemara-shared";
 import { dafLabelHe, getMasechta, hebrewNumeral, stepAmud } from "@/lib/masechtos";
+import { vilnaPageUrl } from "@/lib/vilna";
 
 type Loc = { daf: number; amud: string; version: string };
 const locKey = (l: Loc) => `${l.daf}${l.amud}|${l.version}`;
@@ -84,7 +85,18 @@ export function GemaraWorkspace({
   const textRef = useRef<HTMLDivElement>(null);
   const readerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => setShowComm(readPref("reader:commentary", true)), []);
+  const [pageView, setPageView] = useState(false); // show the printed Vilna page instead of the text
+  useEffect(() => {
+    setShowComm(readPref("reader:commentary", true));
+    setPageView(readPref("reader:page", false));
+  }, []);
+  const togglePage = () => {
+    const next = !pageView;
+    setPageView(next);
+    writePref("reader:page", next);
+    setAnchor(null);
+    setEnd(null);
+  };
 
   const loadComm = useCallback(
     async (daf: number, amud: string) => {
@@ -251,6 +263,10 @@ export function GemaraWorkspace({
   };
 
   const locate = async (p: GemaraPassage) => {
+    if (pageView) {
+      setPageView(false);
+      writePref("reader:page", false);
+    }
     const target = { daf: p.daf, amud: p.amud, version: p.textKind === "gemara" ? p.versionTitle : loc.version };
     if (p.textKind !== "gemara" && !showComm) {
       setShowComm(true);
@@ -373,16 +389,27 @@ export function GemaraWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 text-xs text-muted sm:px-6">
-          <span className="min-w-0">{anchor && !end ? "Now tap the last word" : "Tap the first word, then the last"}</span>
+          <span className="min-w-0">
+            {pageView ? "The printed Vilna page" : anchor && !end ? "Now tap the last word" : "Tap the first word, then the last"}
+          </span>
           <div className="flex items-center gap-2">
             <button
+              onClick={togglePage}
+              aria-pressed={pageView}
+              title="Show the printed Vilna page"
+              className={`font-hebrew whitespace-nowrap rounded border px-2 py-0.5 text-[13px] ${pageView ? "border-ink bg-ink text-paper" : "border-line hover:text-ink"}`}
+            >
+              צורת הדף
+            </button>
+            <button
+              hidden={pageView}
               onClick={toggleComm}
               aria-pressed={showComm}
               className={`font-hebrew whitespace-nowrap rounded border px-2 py-0.5 text-[13px] ${showComm ? "border-ink bg-ink text-paper" : "border-line hover:text-ink"}`}
             >
               רש״י ותוספות
             </button>
-            <div className="flex shrink-0 rounded border border-line p-0.5" role="group" aria-label="Text version">
+            <div className={`${pageView ? "hidden" : "flex"} shrink-0 rounded border border-line p-0.5`} role="group" aria-label="Text version">
               {GEMARA_VERSIONS.map((v) => (
                 <button
                   key={v.title}
@@ -398,7 +425,9 @@ export function GemaraWorkspace({
         </div>
 
         <div className="px-4 pb-6 pt-3 sm:px-6" aria-busy={loading}>
-          {error ? (
+          {pageView ? (
+            <VilnaPage masechta={masechta} daf={loc.daf} amud={loc.amud} />
+          ) : error ? (
             <div className="py-10 text-center">
               <p className="text-danger">{error}</p>
               <button className="btn-ghost mt-4" onClick={() => load(loc)}>
@@ -501,7 +530,7 @@ export function GemaraWorkspace({
           )}
         </div>
 
-        {text && (
+        {text && !pageView && (
           <p className="border-t border-line px-4 py-2.5 text-[11px] leading-relaxed text-faint sm:px-6">
             {text.sample ? (
               <span className="text-danger">Development sample text — Sefaria was unreachable.</span>
@@ -683,6 +712,31 @@ function SelectionBar({
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The printed Vilna page for the amud, shown from HebrewBooks.org (not copied into the app). */
+function VilnaPage({ masechta, daf, amud }: { masechta: string; daf: number; amud: string }) {
+  const url = vilnaPageUrl(masechta, daf, amud);
+  if (!url) return <p className="py-10 text-center text-muted">The printed page isn&apos;t available for this masechta.</p>;
+  return (
+    <div>
+      <div className="relative overflow-hidden rounded-md border border-line bg-paper">
+        <p className="absolute inset-x-0 top-1/3 text-center text-sm text-faint">Loading the page from HebrewBooks…</p>
+        <iframe
+          key={url}
+          src={url}
+          title={`Vilna page, ${masechta} ${daf}${amud}`}
+          className="relative h-[78vh] w-full bg-transparent"
+        />
+      </div>
+      <p className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-faint">
+        <span>Page image: Vilna Shas (Romm), via HebrewBooks.org.</span>
+        <a href={url} target="_blank" rel="noreferrer" className="btn-text !text-xs underline">
+          Doesn&apos;t show? Open the page in a new tab ↗
+        </a>
+      </p>
     </div>
   );
 }
