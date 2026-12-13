@@ -4,6 +4,7 @@ import { AppHeader } from "@/components/app-header";
 import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { Section } from "@/components/section";
 import { TopicsPanel } from "@/components/topics/topics-panel";
+import { NotesDocument } from "@/components/notes-document";
 import { requireUser } from "@/lib/auth";
 import { getHbBooks, getNeighbors, getShiur, getSourceVocab, listSugyos } from "@/lib/data";
 import { formatDate } from "@/lib/format";
@@ -121,6 +122,21 @@ export default async function ShiurPage({ params }: { params: Promise<{ id: stri
 
         <Section id="notes" title="General notes">
           <NotesEditor id={shiur.id} initial={shiur.notes} />
+        </Section>
+
+        <Section id="doc" title="Notes document" hint="updates as you type">
+          <NotesDocument
+            shiurId={shiur.id}
+            heading={`${m?.he ?? shiur.masechta} ${dafRangeHe(shiur.daf, shiur.amud, shiur.endDaf, shiur.endAmud)}`}
+            subheading={`${formatDate(shiur.date)} · ${shiur.masechta} ${dafRangeEn(shiur.daf, shiur.amud, shiur.endDaf, shiur.endAmud)}`}
+            description={shiur.topic}
+            day={{ masechta: shiur.masechta, daf: shiur.daf, amud: shiur.amud }}
+            generalNotes={shiur.notes}
+            topics={shiur.sugyos}
+            passages={shiur.passages}
+            sources={shiur.sources}
+            connections={shiur.connections}
+          />
         </Section>
 
         <div className="border-t border-line pt-8">

@@ -85,6 +85,8 @@ export function NotesEditor({
         onChange={(e) => {
           setValue(e.target.value);
           latest.current = e.target.value;
+          // Lets the notes document at the bottom of the day update as you type.
+          window.dispatchEvent(new CustomEvent("notes:change", { detail: { kind, id, value: e.target.value } }));
           setStatus("dirty");
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(flush, 700);

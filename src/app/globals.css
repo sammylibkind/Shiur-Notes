@@ -134,3 +134,51 @@ textarea.notes {
   line-height: 1.95;
   text-align: justify;
 }
+
+/* Notes document */
+.doc-h3 {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+.doc-h4 {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-faint);
+}
+
+/* Printing prints only the notes document. */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  #notes-doc,
+  #notes-doc * {
+    visibility: visible;
+  }
+  #notes-doc {
+    position: absolute;
+    inset: 0 0 auto 0;
+    border: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+  #notes-doc section {
+    break-inside: auto;
+  }
+  #notes-doc li,
+  #notes-doc blockquote {
+    break-inside: avoid;
+  }
+}
