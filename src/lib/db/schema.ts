@@ -193,11 +193,14 @@ export const sourceImages = pgTable(
     sourceId: uuid("source_id")
       .notNull()
       .references(() => sources.id, { onDelete: "cascade" }),
-    kind: text("kind").notNull().default("upload"), // "upload" (a photo) | "hebrewbooks" (a page shown from HebrewBooks)
+    kind: text("kind").notNull().default("upload"), // "upload" (a photo) | "hebrewbooks" (a page of a sefer) | "vilna" (an amud of Shas)
     originalPath: text("original_path"),
     displayPath: text("display_path"),
     hbBook: integer("hb_book"), // HebrewBooks book number (req=…)
     hbPage: integer("hb_page"), // page in that book (pgnum=…)
+    vilnaMasechta: text("vilna_masechta"), // kind "vilna": an amud of Shas, shown as the printed Vilna page
+    vilnaDaf: integer("vilna_daf"),
+    vilnaAmud: text("vilna_amud"),
     originalType: text("original_type").notNull().default("image/jpeg"),
     width: integer("width"),
     height: integer("height"),

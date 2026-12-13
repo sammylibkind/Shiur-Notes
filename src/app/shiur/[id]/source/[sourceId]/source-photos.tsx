@@ -6,6 +6,7 @@ import { addSourceImages, deleteSourceImage, prepareUploads } from "@/app/source
 import { Plus, Trash } from "@/components/icons";
 import { Lightbox } from "@/components/sources/lightbox";
 import { HbSourcePage } from "@/components/sources/hb-source-page";
+import { VilnaSourcePage } from "@/components/sources/vilna-source-page";
 import { fileType, makeDisplayCopy, uploadPhoto } from "@/lib/upload-client";
 
 type Img = {
@@ -16,6 +17,9 @@ type Img = {
   kind: string;
   hbBook: number | null;
   hbPage: number | null;
+  vilnaMasechta: string | null;
+  vilnaDaf: number | null;
+  vilnaAmud: string | null;
 };
 
 /** The original packet photos, full width, with tap-to-zoom on the untouched original. */
@@ -54,7 +58,9 @@ export function SourcePhotos({ shiurId, sourceId, images }: { shiurId: string; s
       {images.length === 0 && <p className="mb-3 text-sm text-muted">No photo attached.</p>}
       <div className="space-y-4">
         {images.map((img, i) =>
-          img.kind === "hebrewbooks" ? (
+          img.kind === "vilna" ? (
+            <VilnaSourcePage key={img.id} img={img} sourceId={sourceId} height="h-[80vh]" />
+          ) : img.kind === "hebrewbooks" ? (
             <HbSourcePage key={img.id} img={img} sourceId={sourceId} height="h-[80vh]" />
           ) : (
           <figure key={img.id} className="group relative">

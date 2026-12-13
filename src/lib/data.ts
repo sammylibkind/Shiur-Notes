@@ -102,6 +102,9 @@ async function loadSources(userId: string, shiurId: string) {
           kind: sourceImages.kind,
           hbBook: sourceImages.hbBook,
           hbPage: sourceImages.hbPage,
+          vilnaMasechta: sourceImages.vilnaMasechta,
+          vilnaDaf: sourceImages.vilnaDaf,
+          vilnaAmud: sourceImages.vilnaAmud,
         })
         .from(sourceImages)
         .where(

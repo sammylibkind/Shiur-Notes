@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { hbPageUrl } from "@/lib/hebrewbooks";
+import { dafLabelHe, getMasechta, stepAmud } from "@/lib/masechtos";
+import { vilnaPageUrl } from "@/lib/vilna";
 
 /**
  * One page of a sefer, shown from HebrewBooks.org, with page flipping.
@@ -58,6 +60,54 @@ export function HbPageView({
         <span>
           HebrewBooks #{bookId} · page {page}
         </span>
+        <a href={url} target="_blank" rel="noreferrer" className="underline hover:text-muted">
+          Open in HebrewBooks ↗
+        </a>
+      </p>
+    </div>
+  );
+}
+
+/** An amud of Shas as the printed Vilna page (from HebrewBooks), with amud flipping. */
+export function VilnaPageView({
+  masechta,
+  daf,
+  amud,
+  onAmud,
+  height = "h-[70vh]",
+}: {
+  masechta: string;
+  daf: number;
+  amud: string;
+  onAmud?: (daf: number, amud: "a" | "b") => void;
+  height?: string;
+}) {
+  const url = vilnaPageUrl(masechta, daf, amud);
+  const prev = stepAmud(masechta, daf, amud, -1);
+  const next = stepAmud(masechta, daf, amud, 1);
+  const m = getMasechta(masechta);
+  if (!url) return <p className="py-6 text-center text-sm text-muted">The printed page isn&apos;t available for this masechta.</p>;
+  return (
+    <div>
+      {onAmud && (
+        <div className="mb-2 flex items-center justify-between gap-2" dir="rtl">
+          <button type="button" className="btn-ghost !px-2 !py-1" disabled={!prev} onClick={() => prev && onAmud(prev.daf, prev.amud)} aria-label="Previous amud">
+            <ChevronRight /> <span className="font-hebrew text-sm">{prev ? dafLabelHe(prev.daf, prev.amud) : ""}</span>
+          </button>
+          <span className="font-hebrew text-lg">
+            {m?.he} {dafLabelHe(daf, amud)}
+          </span>
+          <button type="button" className="btn-ghost !px-2 !py-1" disabled={!next} onClick={() => next && onAmud(next.daf, next.amud)} aria-label="Next amud">
+            <span className="font-hebrew text-sm">{next ? dafLabelHe(next.daf, next.amud) : ""}</span> <ChevronLeft />
+          </button>
+        </div>
+      )}
+      <div className="relative overflow-hidden rounded-md border border-line bg-paper">
+        <p className="absolute inset-x-0 top-1/3 text-center text-sm text-faint">Loading the page from HebrewBooks…</p>
+        <iframe key={url} src={url} title={`Vilna page, ${masechta} ${daf}${amud}`} className={`relative w-full ${height}`} />
+      </div>
+      <p className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-faint">
+        <span>Vilna Shas, via HebrewBooks</span>
         <a href={url} target="_blank" rel="noreferrer" className="underline hover:text-muted">
           Open in HebrewBooks ↗
         </a>

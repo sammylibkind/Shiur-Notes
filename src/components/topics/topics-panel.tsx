@@ -17,6 +17,7 @@ import { ChevronDown, Locate, Plus, Star, Trash } from "@/components/icons";
 import { AddSources } from "@/components/sources/add-sources";
 import { Lightbox } from "@/components/sources/lightbox";
 import { HbSourcePage } from "@/components/sources/hb-source-page";
+import { VilnaSourcePage } from "@/components/sources/vilna-source-page";
 import { passageKindLabel, passageTitle, sourceSubtitle, sourceTitle } from "@/components/sources/names";
 import { SugyaMap } from "@/components/sources/sugya-map";
 import type { DaySugya, SourceVocab, SourceWithImages } from "@/lib/data";
@@ -359,7 +360,14 @@ function SourceItem({
       <div className="flex items-stretch">
         <button type="button" onClick={toggle} aria-expanded={open} className="flex min-w-0 flex-1 items-stretch gap-3 text-left">
           <span className="relative w-14 shrink-0 bg-paper sm:w-16">
-            {cover && !open && cover.kind === "hebrewbooks" ? (
+            {cover && !open && cover.kind === "vilna" ? (
+              <span className="absolute inset-0 flex flex-col items-center justify-center leading-tight text-muted">
+                <span className="font-hebrew text-[11px]">ש״ס</span>
+                <span className="font-hebrew text-[12px] text-ink">
+                  {cover.vilnaDaf && cover.vilnaAmud ? dafLabelHe(cover.vilnaDaf, cover.vilnaAmud) : ""}
+                </span>
+              </span>
+            ) : cover && !open && cover.kind === "hebrewbooks" ? (
               <span className="absolute inset-0 flex flex-col items-center justify-center text-[10px] leading-tight text-muted">
                 <span className="font-semibold">HB</span>
                 <span>p.{cover.hbPage}</span>
@@ -414,7 +422,9 @@ function SourceItem({
         <div className="space-y-4 border-t border-line px-3 py-3 sm:px-4">
           {s.images.length === 0 && <p className="text-sm text-faint">No photo attached.</p>}
           {s.images.map((img, i) =>
-            img.kind === "hebrewbooks" ? (
+            img.kind === "vilna" ? (
+              <VilnaSourcePage key={img.id} img={img} sourceId={s.id} height="h-[75vh]" />
+            ) : img.kind === "hebrewbooks" ? (
               <HbSourcePage key={img.id} img={img} sourceId={s.id} height="h-[75vh]" />
             ) : (
             <button

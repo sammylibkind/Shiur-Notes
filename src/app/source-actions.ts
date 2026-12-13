@@ -112,12 +112,26 @@ export type UploadedImage = {
 
 /** A page shown from HebrewBooks instead of an uploaded photo. */
 export type HbImage = { kind: "hebrewbooks"; bookId: number; page: number };
-type AnyImage = UploadedImage | HbImage;
+/** An amud of Shas, shown as the printed Vilna page. */
+export type VilnaImage = { kind: "vilna"; masechta: string; daf: number; amud: string };
+type AnyImage = UploadedImage | HbImage | VilnaImage;
 const isHb = (i: AnyImage): i is HbImage => "kind" in i && i.kind === "hebrewbooks";
+const isVilna = (i: AnyImage): i is VilnaImage => "kind" in i && i.kind === "vilna";
 const okHb = (i: HbImage) =>
   Number.isInteger(i.bookId) && i.bookId > 0 && i.bookId < 10_000_000 && Number.isInteger(i.page) && i.page > 0 && i.page < 100_000;
 
 function imageRow(userId: string, sourceId: string, img: AnyImage, position: number) {
+  if (isVilna(img))
+    return {
+      id: randomUUID(),
+      userId,
+      sourceId,
+      kind: "vilna",
+      vilnaMasechta: img.masechta,
+      vilnaDaf: img.daf,
+      vilnaAmud: img.amud,
+      position,
+    };
   if (isHb(img))
     return { id: randomUUID(), userId, sourceId, kind: "hebrewbooks", hbBook: img.bookId, hbPage: img.page, position };
   return {
@@ -162,7 +176,9 @@ async function rememberBook(
 }
 
 function validImages(userId: string, shiurId: string, images: AnyImage[]) {
-  return images.every((i) => (isHb(i) ? okHb(i) : validUpload(userId, shiurId, i)));
+  return images.every((i) =>
+    isVilna(i) ? isValidAmud(i.masechta, i.daf, i.amud) : isHb(i) ? okHb(i) : validUpload(userId, shiurId, i),
+  );
 }
 
 function validUpload(userId: string, shiurId: string, i: UploadedImage) {
@@ -235,6 +251,7 @@ export async function createSources(
     for (const it of items) {
       const pos = next++;
       const onDaf = !looksLikeGemara(it.type);
+      const vilna = it.images.find(isVilna); // a Gemara source sits on its own daf
       const [row] = await tx
         .insert(sources)
         .values({
@@ -244,9 +261,9 @@ export async function createSources(
           sugyaId,
           sefer: clip(it.sefer, 200),
           dibburHamaschil: clip(it.dibburHamaschil, 300),
-          masechta: onDaf ? shiur.masechta : null,
-          daf: onDaf ? shiur.daf : null,
-          amud: onDaf ? shiur.amud : null,
+          masechta: vilna ? vilna.masechta : onDaf ? shiur.masechta : null,
+          daf: vilna ? vilna.daf : onDaf ? shiur.daf : null,
+          amud: vilna ? vilna.amud : onDaf ? shiur.amud : null,
           position: pos,
         })
         .returning({ id: sources.id });
@@ -290,6 +307,47 @@ export async function addHbPage(sourceId: string, bookId: number, page: number):
   await db.insert(sourceImages).values(imageRow(user.id, sourceId, { kind: "hebrewbooks", bookId, page }, (value ?? -1) + 1));
   await rememberBook(user.id, bookId, "", page);
   refresh(src.shiurId, sourceId);
+  return { ok: true };
+}
+
+/** Adds another amud of Shas to a Gemara source, or moves one of its amudim. */
+export async function addVilnaPage(sourceId: string, masechta: string, daf: number, amud: string): Promise<{ ok: boolean }> {
+  const user = await requireUser();
+  const src = await ownSource(user.id, sourceId);
+  if (!src || !isValidAmud(masechta, daf, amud)) return { ok: false };
+  const db = await getDb();
+  const [{ value }] = await db
+    .select({ value: max(sourceImages.position) })
+    .from(sourceImages)
+    .where(eq(sourceImages.sourceId, sourceId));
+  await db.insert(sourceImages).values(imageRow(user.id, sourceId, { kind: "vilna", masechta, daf, amud }, (value ?? -1) + 1));
+  refresh(src.shiurId, sourceId);
+  return { ok: true };
+}
+
+export async function setVilnaPage(imageId: string, daf: number, amud: string): Promise<{ ok: boolean }> {
+  const user = await requireUser();
+  if (!isUuid(imageId)) return { ok: false };
+  const db = await getDb();
+  const [img] = await db
+    .select()
+    .from(sourceImages)
+    .where(and(eq(sourceImages.id, imageId), eq(sourceImages.userId, user.id), eq(sourceImages.kind, "vilna")))
+    .limit(1);
+  if (!img?.vilnaMasechta || !isValidAmud(img.vilnaMasechta, daf, amud)) return { ok: false };
+  await db.update(sourceImages).set({ vilnaDaf: daf, vilnaAmud: amud }).where(eq(sourceImages.id, imageId));
+  const src = await ownSource(user.id, img.sourceId);
+  if (src) {
+    // Keep the source's own location in step with its first amud.
+    const [first] = await db
+      .select({ id: sourceImages.id })
+      .from(sourceImages)
+      .where(eq(sourceImages.sourceId, src.id))
+      .orderBy(asc(sourceImages.position))
+      .limit(1);
+    if (first?.id === imageId) await db.update(sources).set({ daf, amud }).where(eq(sources.id, src.id));
+    refresh(src.shiurId, src.id);
+  }
   return { ok: true };
 }
 

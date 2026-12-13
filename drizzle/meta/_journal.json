@@ -71,6 +71,13 @@
       "when": 1797126201173,
       "tag": "0009_hebrewbooks_pages",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797132433301,
+      "tag": "0010_vilna_gemara_pages",
+      "breakpoints": true
     }
   ]
 }
